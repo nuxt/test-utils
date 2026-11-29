@@ -69,7 +69,7 @@
     "test": "pnpm test:types && pnpm test:unit && pnpm test:examples",
     "test:examples": "pnpm --filter '!@nuxt/test-utils' --filter '!example-app-cucumber' --filter '!example-app-jest' -r test && pnpm --filter example-app-cucumber -r test",
     "test:knip": "knip",
-    "test:engines": "pnpm installed-check --no-workspaces --ignore-dev --ignore @cucumber/cucumber --ignore nuxt --ignore vitest",
+    "test:engines": "pnpm installed-check --no-workspaces --ignore-dev --ignore @cucumber/cucumber --ignore nuxt --ignore vitest --ignore vue-router",
     "test:types": "vue-tsc --noEmit && vitest --dir ./test/types --typecheck.only --run",
     "test:unit": "vitest --dir ./test/unit --run",
     "build": "tsdown",
@@ -135,6 +135,7 @@
   "peerDependencies": {
     "@cucumber/cucumber": ">=11.0.0",
     "@jest/globals": ">=30.0.0",
+    "@nuxt/schema": "^3.21.0 || ^4.0.0 || ^5.0.0-0",
     "@playwright/test": "^1.43.1",
     "@testing-library/vue": "^8.0.1",
     "@vue/test-utils": "^2.4.2",
@@ -143,14 +144,19 @@
     "jsdom": ">=27.4.0",
     "nuxt": "^3.21.0 || ^4.0.0 || ^5.0.0-0",
     "playwright-core": "^1.43.1",
+    "vite": "^6.0.0 || ^7.0.0 || ^8.0.0",
     "vitest": "^4.0.2 || ^5.0.0",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "vue-router": "^4.0.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
     "@cucumber/cucumber": {
       "optional": true
     },
     "@jest/globals": {
+      "optional": true
+    },
+    "@nuxt/schema": {
       "optional": true
     },
     "@playwright/test": {
@@ -180,7 +186,13 @@
     "playwright-core": {
       "optional": true
     },
+    "vite": {
+      "optional": true
+    },
     "vitest": {
+      "optional": true
+    },
+    "vue-router": {
       "optional": true
     }
   },
