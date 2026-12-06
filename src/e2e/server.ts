@@ -66,6 +66,7 @@ export async function startServer(options: StartServerOptions = {}) {
             CONSOLA_LEVEL: logLevel,
             ...ctx.options.env,
             ...options.env,
+            __NUXT_TEST_DEV_ARGS__: JSON.stringify([...ctx.options.envName ? ['--envName', ctx.options.envName] : []]),
             __NUXT_TEST_DEV_OVERRIDES__: serializeDevOverrides(ctx.options.nuxtConfig),
           },
         },

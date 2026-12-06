@@ -57,19 +57,21 @@ export async function loadFixture() {
   // TODO: share Nuxt instance with running Nuxt if possible
   if (ctx.options.build) {
     // avoid creating / deleting build dirs that already exist - avoids misconfiguration deletes
-    const buildDirExists = existsSync(resolve(ctx.options.rootDir, ctx.options.nuxtConfig.buildDir!))
+    const buildDir = resolve(ctx.options.rootDir, ctx.options.nuxtConfig.buildDir!)
+    const buildDirExists = existsSync(buildDir)
     const { loadNuxt, logger } = await loadKit(ctx.options.rootDir)
     ctx.nuxt = await loadNuxt({
       cwd: ctx.options.rootDir,
       dev: ctx.options.dev,
+      envName: ctx.options.envName,
       overrides: ctx.options.nuxtConfig,
       configFile: ctx.options.configFile,
     }).finally(() => {
       logger.restoreAll()
     })
 
-    const buildDir = ctx.nuxt.options.buildDir
-    if (!buildDirExists) {
+    const resolvedBuildDir = resolve(ctx.options.rootDir, ctx.nuxt.options.buildDir)
+    if (!buildDirExists && buildDir === resolvedBuildDir) {
       await fsp.mkdir(buildDir, { recursive: true })
       ctx.teardown = ctx.teardown || []
       ctx.teardown.push(() => fsp.rm(buildDir, { recursive: true, force: true }))
