@@ -217,4 +217,27 @@ describe('Render Component', () => {
 
     expect(onBeforeUnmountFn).toHaveBeenCalledOnce()
   })
+
+  it.for([
+    [true],
+    [false],
+    [undefined],
+  ])('restores _inlineLinks to %s after the last active render unmounts', async ([initial], { onTestFinished }) => {
+    const nuxtApp = useNuxtApp()
+    const original = nuxtApp._inlineLinks
+    onTestFinished(() => {
+      nuxtApp._inlineLinks = original
+    })
+    nuxtApp._inlineLinks = initial
+
+    const first = await render(MyCounter, { shallow: true })
+    const second = await render(MyCounter, { shallow: true })
+    expect(nuxtApp._inlineLinks).toBe(false)
+
+    await first.unmount()
+    expect(nuxtApp._inlineLinks).toBe(false)
+
+    await second.unmount()
+    expect(nuxtApp._inlineLinks).toBe(initial)
+  })
 })

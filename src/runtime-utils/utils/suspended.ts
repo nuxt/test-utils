@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { Suspense, effectScope, h, nextTick, reactive, getCurrentInstance, onErrorCaptured } from 'vue'
 import type { App, ComponentInternalInstance, DefineComponent, RenderFunction, SetupContext, VNode } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
+import { config } from '@vue/test-utils'
 import type { ComponentMountingOptions } from '@vue/test-utils'
 
 import { tryUseNuxtApp, useRouter } from '#imports'
@@ -85,6 +86,8 @@ export type WrapperSuspendedResult<Fn, C> = WrapperFnResult<Fn> & {
   setupState: SetupState<C>
 }
 
+const LINK_COMPONENT_NAME_RE = /^(?:nuxt|router)-?link$/i
+
 export function cleanupAll() {
   for (const fn of (window.__cleanup || []).splice(0)) {
     fn()
@@ -101,6 +104,46 @@ function removeCleanup(fn: () => unknown) {
   if (index !== -1) {
     window.__cleanup!.splice(index, 1)
   }
+}
+
+function addSuspendedStates(vueApp: VueApp) {
+  const nuxtApp = vueApp.$nuxt
+  const states = window.__suspendedStates ||= new WeakMap()
+  const state = states.get(nuxtApp) || { count: 0, _inlineLinks: nuxtApp._inlineLinks }
+  state.count++
+  states.set(nuxtApp, state)
+  return () => {
+    state.count--
+    if (state.count === 0) {
+      states.delete(nuxtApp)
+      nuxtApp._inlineLinks = state._inlineLinks
+    }
+  }
+}
+
+function hasLinkStub(stubs: Record<string, unknown> | string[] | undefined) {
+  return Object.entries({
+    ...Array.isArray(config.global.stubs)
+      ? Object.fromEntries(config.global.stubs.map(name => [name, true]))
+      : config.global.stubs,
+    ...Array.isArray(stubs)
+      ? Object.fromEntries(stubs.map(name => [name, true]))
+      : stubs,
+  }).some(([name, value]) => value && LINK_COMPONENT_NAME_RE.test(name))
+}
+
+function shouldDisableInlineLink<C>(
+  vueApp: VueApp,
+  options: ComponentMountingOptions<C>,
+  stubRouterLink: boolean,
+) {
+  if (options.shallow || hasLinkStub(options.global?.stubs)) {
+    return true
+  }
+  if (options.global?.components?.RouterLink) {
+    return options.global?.components?.RouterLink !== vueApp._context.components.RouterLink
+  }
+  return stubRouterLink
 }
 
 function runEffectScope<T>(fn: () => T, register: (fn: () => unknown) => void) {
@@ -160,6 +203,13 @@ export function wrapperSuspended<
 
   const { props = {}, attrs = {} } = options as ComponentMountingOptions<C>
   const { route = '/', scoped = false, spy = false, ...wrapperFnOptions } = options as ComponentMountingOptions<C>
+
+  registerCleanup(addSuspendedStates(vueApp))
+
+  // Disable `<NuxtLink>` inlining so `RouterLink` and component stubs (`shallow`, `global.stubs`) apply.
+  if (shouldDisableInlineLink(vueApp, wrapperFnOptions, stubRouterLink)) {
+    vueApp.$nuxt._inlineLinks = false
+  }
 
   const {
     render: componentRender,
@@ -362,5 +412,6 @@ function makeAllPropertiesEnumerable<V, T extends Record<string, V>>(target: T) 
 declare global {
   interface Window {
     __cleanup?: Array<() => void>
+    __suspendedStates?: WeakMap<VueApp['$nuxt'], { count: number, _inlineLinks: unknown }>
   }
 }
