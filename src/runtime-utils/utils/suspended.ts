@@ -281,88 +281,98 @@ export function wrapperSuspended<
     },
   }
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, _reject) => {
     let isMountSettled = false
 
-    const wrapper = wrapperFn(
-      {
-        inheritAttrs: false,
-        __cssModules: componentRest.__cssModules,
-        setup: (props: Record<string, unknown>, ctx: SetupContext) => {
-          patchInstanceAppContext()
+    const reject = (error: unknown) => {
+      cleanup()
+      _reject(error)
+    }
 
-          wrappedInstance = getCurrentInstance()
-          setupContext = ctx
+    try {
+      const wrapper = wrapperFn(
+        {
+          inheritAttrs: false,
+          __cssModules: componentRest.__cssModules,
+          setup: (props: Record<string, unknown>, ctx: SetupContext) => {
+            patchInstanceAppContext()
 
-          const nuxtRootSetupResult = runEffectScope(
-            () => NuxtRoot.setup(props, {
-              ...ctx,
-              expose: () => {},
-            }),
-            registerCleanup,
-          )
+            wrappedInstance = getCurrentInstance()
+            setupContext = ctx
 
-          onErrorCaptured((error, ...args) => {
-            if (isMountSettled) return
-            isMountSettled = true
-            try {
-              wrappedInstance?.appContext.config.errorHandler?.(error, ...args)
-              reject(error)
-            }
-            catch (error) {
-              reject(error)
-            }
-            return false
-          })
-
-          return nuxtRootSetupResult
-        },
-        render: wrappedRender(() => h(
-          Suspense,
-          {
-            onResolve: () =>
-              nextTick().then(() => {
-                if (isMountSettled) return
-                isMountSettled = true
-
-                wrapper.setupState = setupState as SetupState<C>
-
-                resolve({
-                  wrapper,
-                  setProps: (props) => {
-                    Object.assign(setProps, props)
-                  },
-                  cleanup,
-                })
+            const nuxtRootSetupResult = runEffectScope(
+              () => NuxtRoot.setup(props, {
+                ...ctx,
+                expose: () => {},
               }),
+              registerCleanup,
+            )
+
+            onErrorCaptured((error, ...args) => {
+              if (isMountSettled) return
+              isMountSettled = true
+              try {
+                wrappedInstance?.appContext.config.errorHandler?.(error, ...args)
+                reject(error)
+              }
+              catch (error) {
+                reject(error)
+              }
+              return false
+            })
+
+            return nuxtRootSetupResult
           },
-          {
-            default: () => h(SuspendedHelper),
-          },
-        )),
-      } as C,
-      {
-        ...wrapperFnOptions,
-        global: mergeComponentMountingGlobalOptions(wrapperFnOptions.global, {
-          config: {
-            globalProperties: makeAllPropertiesEnumerable(
-              vueApp.config.globalProperties,
-            ),
-          },
-          directives: vueApp._context.directives,
-          provide: vueApp._context.provides,
-          stubs: {
-            Suspense: false,
-            [SuspendedHelper.name]: false,
-            [ClonedComponent.name]: false,
-          },
-          components: {
-            ...vueApp._context.components,
-            ...(stubRouterLink ? { RouterLink } : {}),
-          },
-        }),
-      },
-    ) as WrapperSuspendedResult<Fn, C>
+          render: wrappedRender(() => h(
+            Suspense,
+            {
+              onResolve: () =>
+                nextTick().then(() => {
+                  if (isMountSettled) return
+                  isMountSettled = true
+
+                  wrapper.setupState = setupState as SetupState<C>
+
+                  resolve({
+                    wrapper,
+                    setProps: (props) => {
+                      Object.assign(setProps, props)
+                    },
+                    cleanup,
+                  })
+                }),
+            },
+            {
+              default: () => h(SuspendedHelper),
+            },
+          )),
+        } as C,
+        {
+          ...wrapperFnOptions,
+          global: mergeComponentMountingGlobalOptions(wrapperFnOptions.global, {
+            config: {
+              globalProperties: makeAllPropertiesEnumerable(
+                vueApp.config.globalProperties,
+              ),
+            },
+            directives: vueApp._context.directives,
+            provide: vueApp._context.provides,
+            stubs: {
+              Suspense: false,
+              [SuspendedHelper.name]: false,
+              [ClonedComponent.name]: false,
+            },
+            components: {
+              ...vueApp._context.components,
+              ...(stubRouterLink ? { RouterLink } : {}),
+            },
+          }),
+        },
+      ) as WrapperSuspendedResult<Fn, C>
+    }
+    catch (error) {
+      reject(error)
+    }
   })
 }
 
