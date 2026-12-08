@@ -89,9 +89,22 @@ export type WrapperSuspendedResult<Fn, C> = WrapperFnResult<Fn> & {
 const LINK_COMPONENT_NAME_RE = /^(?:nuxt|router)-?link$/i
 
 export function cleanupAll() {
-  for (const fn of (window.__cleanup || []).splice(0)) {
-    fn()
+  const error = callCleanups((window.__cleanup || []).splice(0))
+  if (!error) return
+  throw error
+}
+
+function callCleanups(fns: (() => unknown)[]) {
+  let error: unknown = undefined
+  for (const fn of fns) {
+    try {
+      fn()
+    }
+    catch (err) {
+      error ||= err
+    }
   }
+  return error
 }
 
 function addCleanup(fn: () => unknown) {
@@ -195,10 +208,10 @@ export function wrapperSuspended<
   }
 
   function cleanup() {
-    for (const fn of ownCleanups.splice(0)) {
+    callCleanups(ownCleanups.splice(0).map(fn => () => {
       removeCleanup(fn)
       fn()
-    }
+    }))
   }
 
   const { props = {}, attrs = {} } = options as ComponentMountingOptions<C>

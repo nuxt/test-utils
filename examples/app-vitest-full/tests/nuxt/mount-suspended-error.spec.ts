@@ -320,5 +320,41 @@ describe('mountSuspended handle error', () => {
         consoleWarn.mock.calls.flat().map(String).join('\n'),
       ).not.toContain('[Vue warn]: Component is missing template or render function')
     })
+
+    it('rejects even when onScopeDispose throws on failed mount', async () => {
+      const disposeFn = vi.fn(() => {
+        throw new Error('dispose error')
+      })
+
+      const TestComponent = defineComponent({
+        template: '<div></div>',
+        setup() {
+          onScopeDispose(disposeFn)
+          throw new Error('setup error')
+        },
+      })
+
+      await expect(() => mountSuspended(TestComponent, { scoped: true })).rejects.toThrow('setup error')
+      expect(disposeFn).toHaveBeenCalledOnce()
+    })
+
+    it('rethrows errors thrown by onScopeDispose during cleanup on next mount', async () => {
+      const disposeFn = vi.fn(() => {
+        throw new Error('dispose error')
+      })
+
+      await mountSuspended(defineComponent({
+        template: '<div></div>',
+        setup() {
+          onScopeDispose(disposeFn)
+        },
+      }), { scoped: true })
+
+      await expect(() => mountSuspended(defineComponent({
+        template: '<div>hello</div>',
+      }))).rejects.toThrow('dispose error')
+
+      expect(disposeFn).toHaveBeenCalledOnce()
+    })
   })
 })
