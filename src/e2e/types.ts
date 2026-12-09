@@ -80,6 +80,11 @@ export interface TestOptions {
   port?: number
   env?: StartServerOptions['env']
   /**
+   * If provided, override the Nuxt environment name used when loading configuration.
+   * @default undefined
+   */
+  envName?: string
+  /**
    * Whether to capture server process output instead of inheriting stdio.
    * When `true` (default), server stdout/stderr is suppressed from the console
    * and accessible via `getServerLogs()`. Set to `false` to restore the old
