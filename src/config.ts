@@ -155,7 +155,7 @@ export async function getVitestConfigFromNuxt(
 
   options.viteConfig.plugins = (options.viteConfig.plugins || []).filter(p => !p || !('name' in p) || !excludedPlugins.includes(p.name))
 
-  const h3Info = resolveH3Package(rootDir, options.nuxt.options.appDir, options.nuxt.options.modulesDir)
+  const h3Info = resolveH3Package(options.nuxt.options.rootDir || rootDir, options.nuxt.options.appDir, options.nuxt.options.modulesDir, options.nuxt)
   const h3Version = h3Info?.version ?? 1
   const h3Entry = h3Info && resolveModulePath(h3Version === 2 ? 'h3/generic' : 'h3', { from: `${h3Info.rootPath}/`, try: true })
 
