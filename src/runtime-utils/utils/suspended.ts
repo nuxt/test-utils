@@ -1,9 +1,9 @@
 import { vi } from 'vitest'
-import { Suspense, effectScope, h, nextTick, reactive, getCurrentInstance, onErrorCaptured } from 'vue'
+import { Suspense, effectScope, h, nextTick, reactive, getCurrentInstance, onErrorCaptured, onUnmounted } from 'vue'
 import type { App, ComponentInternalInstance, DefineComponent, RenderFunction, SetupContext, VNode } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { config } from '@vue/test-utils'
-import type { ComponentMountingOptions } from '@vue/test-utils'
+import type { ComponentMountingOptions, VueWrapper } from '@vue/test-utils'
 
 import { tryUseNuxtApp, useRouter } from '#imports'
 import NuxtRoot from '#build/root-component.mjs'
@@ -35,7 +35,7 @@ export type SetupState<C = unknown> = GetSetupState<C> & AnySetupState
 
 type BaseOptions<C> = Pick<ComponentMountingOptions<C>, 'global'>
 
-type WrapperFn<C> = (c: C, o?: BaseOptions<C>) => unknown
+type WrapperFn<C> = (c: C, o?: BaseOptions<C>) => Pick<VueWrapper, 'unmount'>
 type WrapperFnComponent<Fn> = Fn extends (c: infer C, o: infer _) => infer _ ? C : never
 type WrapperFnOption<Fn> = Fn extends (c: WrapperFnComponent<Fn>, o: infer O) => infer _ ? O : never
 type WrapperFnResult<Fn> = Fn extends (c: WrapperFnComponent<Fn>, o: WrapperFnOption<Fn>) => infer R ? R : never
@@ -89,22 +89,22 @@ export type WrapperSuspendedResult<Fn, C> = WrapperFnResult<Fn> & {
 const LINK_COMPONENT_NAME_RE = /^(?:nuxt|router)-?link$/i
 
 export function cleanupAll() {
-  const error = callCleanups((window.__cleanup || []).splice(0))
-  if (!error) return
-  throw error
+  runCleanups((window.__cleanup || []).splice(0))
 }
 
-function callCleanups(fns: (() => unknown)[]) {
-  let error: unknown = undefined
+function runCleanups(fns: (() => unknown)[], failSilently = false) {
+  const errors: unknown[] = []
   for (const fn of fns) {
     try {
       fn()
     }
-    catch (err) {
-      error ||= err
+    catch (error) {
+      errors.push(error)
     }
   }
-  return error
+  if (!failSilently && errors.length) {
+    throw errors.at(0)
+  }
 }
 
 function addCleanup(fn: () => unknown) {
@@ -192,11 +192,6 @@ export function wrapperSuspended<
 ): Promise<{
   wrapper: WrapperSuspendedResult<Fn, C>
   setProps: (props: object) => void
-  /**
-   * Stop only the effect scopes created by this call, leaving those of other mounted components
-   * alone. `cleanupAll` remains the way to release everything at a test boundary.
-   */
-  cleanup: () => void
 }> {
   const vueApp = resolveVueApp()
 
@@ -207,11 +202,11 @@ export function wrapperSuspended<
     addCleanup(fn)
   }
 
-  function cleanup() {
-    callCleanups(ownCleanups.splice(0).map(fn => () => {
+  function cleanup(failSilently = false) {
+    runCleanups(ownCleanups.splice(0).map(fn => () => {
       removeCleanup(fn)
       fn()
-    }))
+    }), failSilently)
   }
 
   const { props = {}, attrs = {} } = options as ComponentMountingOptions<C>
@@ -298,7 +293,7 @@ export function wrapperSuspended<
     let isMountSettled = false
 
     const reject = (error: unknown) => {
-      cleanup()
+      cleanup(true)
       _reject(error)
     }
 
@@ -320,6 +315,10 @@ export function wrapperSuspended<
               }),
               registerCleanup,
             )
+
+            onUnmounted(() => {
+              cleanup()
+            })
 
             onErrorCaptured((error, ...args) => {
               if (isMountSettled) return
@@ -346,12 +345,21 @@ export function wrapperSuspended<
 
                   wrapper.setupState = setupState as SetupState<C>
 
+                  const _unmount = wrapper.unmount.bind(wrapper)
+                  wrapper.unmount = () => {
+                    try {
+                      _unmount()
+                    }
+                    finally {
+                      cleanup()
+                    }
+                  }
+
                   resolve({
                     wrapper,
                     setProps: (props) => {
                       Object.assign(setProps, props)
                     },
-                    cleanup,
                   })
                 }),
             },

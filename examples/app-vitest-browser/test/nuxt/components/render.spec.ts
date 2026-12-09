@@ -240,4 +240,31 @@ describe('Render Component', () => {
     await second.unmount()
     expect(nuxtApp._inlineLinks).toBe(initial)
   })
+
+  it('removes container even when onScopeDispose throws on unmount', async () => {
+    const screen = await render(defineComponent({
+      setup() {
+        onScopeDispose(() => {
+          throw new Error('dispose error')
+        })
+      },
+      render: () => h('h1', {}, 'Hello Nuxt!'),
+    }), { scoped: true })
+
+    await expect(() => screen.unmount()).rejects.toThrow('dispose error')
+    expect(document.body).not.toContainElement(screen.container)
+  })
+
+  it('removes container when mount fails', async () => {
+    const childCount = document.body.children.length
+
+    await expect(() => render(defineComponent({
+      setup() {
+        throw new Error('setup error')
+      },
+      render: () => h('h1', {}, 'Hello Nuxt!'),
+    }))).rejects.toThrow('setup error')
+
+    expect(document.body.children).toHaveLength(childCount)
+  })
 })

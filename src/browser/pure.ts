@@ -161,20 +161,26 @@ async function mountWrapperSuspended<T>(
 
   const suspendedOptions: WrapperSuspendedOptions<WrapperFn<T>> = { ...wrapperOptions, attachTo: container }
 
-  const { wrapper, setProps, cleanup } = await wrapperSuspended(component, suspendedOptions, {
+  const { wrapper, setProps } = await wrapperSuspended(component, suspendedOptions, {
     wrapperFn,
     suspendedHelperName: 'BrowserSuspendedHelper',
     clonedComponentName: 'BrowserSuspendedComponent',
     stubRouterLink: false,
+  }).catch((error) => {
+    createdContainer?.remove()
+    throw error
   })
 
   patchWrapperSetProps(wrapper, setProps)
 
   const _unmount = wrapper.unmount.bind(wrapper)
   wrapper.unmount = () => {
-    _unmount()
-    cleanup()
-    createdContainer?.remove()
+    try {
+      _unmount()
+    }
+    finally {
+      createdContainer?.remove()
+    }
   }
 
   mountedWrappers.add(wrapper)
