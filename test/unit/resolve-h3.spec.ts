@@ -240,22 +240,34 @@ describe('resolveH3Package', () => {
     expect(h3?.rootPath).toBe(fixture.rootH3Path)
   })
 
-  it('should skip nitro resolution for @nuxt/vite-server and fall back to project h3', () => {
+  it('should prefer project h3 for @nuxt/vite-server and fall back to transitive h3 when none is installed directly', () => {
     const fixture = createFixture({
       nitroServerPkg: { peerDependencies: { nitro: '^3.0.0' } },
-      rootH3Version: '2.0.8',
+      rootH3Version: '1.15.11',
     })
 
     const h3 = resolveH3Package(fixture.rootDir, fixture.appDir, fixture.modulesDir, {
       options: { server: { builder: '@nuxt/vite-server' } },
     })
-    expect(h3?.version).toBe(2)
+    expect(h3?.version).toBe(1)
     expect(h3?.rootPath).toBe(fixture.rootH3Path)
 
     const withoutRootH3 = createFixture({
-      nitroServerPkg: { peerDependencies: { nitro: '^3.0.0' } },
+      nitroServerPkg: { version: '4.6.4', dependencies: { nitropack: '^2.13.6' } },
+      installNitro: false,
     })
-    expect(resolveH3Package(withoutRootH3.rootDir, withoutRootH3.appDir, withoutRootH3.modulesDir, {
+    const fallbackH3 = resolveH3Package(withoutRootH3.rootDir, withoutRootH3.appDir, withoutRootH3.modulesDir, {
+      options: { server: { builder: '@nuxt/vite-server' } },
+    })
+    expect(fallbackH3?.version).toBe(1)
+    expect(fallbackH3?.rootPath).toBe(withoutRootH3.h3V1Path)
+
+    const withoutAnyH3 = createFixture({
+      nitroServerPkg: { peerDependencies: { nitro: '^3.0.0' } },
+      installNitro: false,
+      installNitropack: false,
+    })
+    expect(resolveH3Package(withoutAnyH3.rootDir, withoutAnyH3.appDir, withoutAnyH3.modulesDir, {
       options: { server: { builder: '@nuxt/vite-server' } },
     })).toBeUndefined()
   })

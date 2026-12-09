@@ -291,15 +291,22 @@ export function resolveH3Package(
     ? engine.name !== 'nitro'
     : serverBuilderPkg === '@nuxt/vite-server'
 
-  let nitroRootPath: string | undefined
-  if (!isNonNitroBuilder) {
-    let nitroMajor = engine?.name === 'nitro' && typeof engine.major === 'number'
-      ? engine.major
-      : serverBuilderPkg === '@nuxt/nitropack-server'
-        ? 2
-        : undefined
+  let h3Info: { rootPath: string, version?: string, packageJson: Record<string, any> } | undefined
 
-    const serverIntegrationPkg = serverBuilderPkg || '@nuxt/nitro-server'
+  if (isNonNitroBuilder) {
+    h3Info = getPackageInfo('h3', modulesDir)
+      || getPackageInfo('h3', rootDir)
+      || getPackageInfo('h3', appDir)
+  }
+
+  if (!h3Info) {
+    let nitroMajor = !isNonNitroBuilder && engine?.name === 'nitro' && typeof engine.major === 'number'
+      ? engine.major
+      : !isNonNitroBuilder && serverBuilderPkg === '@nuxt/nitropack-server'
+          ? 2
+          : undefined
+
+    const serverIntegrationPkg = (!isNonNitroBuilder && serverBuilderPkg) || '@nuxt/nitro-server'
     const nuxtServerIntegration = getPackageInfo(serverIntegrationPkg, [appDir, rootDir])
 
     if (nitroMajor === undefined) {
@@ -320,18 +327,22 @@ export function resolveH3Package(
       ...modulesDir,
     ].filter(Boolean))]
 
-    for (const nitroCandidate of nitroMajor >= 3 ? ['nitro', 'nitro-nightly'] : ['nitropack', 'nitropack-nightly']) {
+    const nitroCandidates = nitroMajor >= 3
+      ? ['nitro', 'nitro-nightly', ...(isNonNitroBuilder ? ['nitropack', 'nitropack-nightly'] : [])]
+      : ['nitropack', 'nitropack-nightly', ...(isNonNitroBuilder ? ['nitro', 'nitro-nightly'] : [])]
+
+    let nitroRootPath: string | undefined
+    for (const nitroCandidate of nitroCandidates) {
       const nitroInfo = getPackageInfo(nitroCandidate, nitroSearchDirs)
       if (nitroInfo) {
         nitroRootPath = nitroInfo.rootPath
         break
       }
     }
-  }
 
-  const h3Info = (nitroRootPath && getPackageInfo('h3', nitroRootPath))
-    || getPackageInfo('h3', modulesDir)
-    || getPackageInfo('h3', rootDir)
+    h3Info = (nitroRootPath && getPackageInfo('h3', nitroRootPath))
+      || (!isNonNitroBuilder ? (getPackageInfo('h3', modulesDir) || getPackageInfo('h3', rootDir)) : undefined)
+  }
 
   if (!h3Info) {
     return
