@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Suspense } from 'vue'
+import { satisfies } from 'verkit/range'
+import { Suspense, version as vueVersion } from 'vue'
 import { mount } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { NuxtErrorBoundary } from '#components'
@@ -217,7 +218,8 @@ describe('mountSuspended handle error', () => {
         },
       })
 
-      expect((await mountSuspended(TestComponent)).text()).toBe('hello')
+      // Vue >=3.5.45 renders nothing instead of the template when async setup rejects.
+      expect((await mountSuspended(TestComponent)).text()).toBe(satisfies(vueVersion, '>=3.5.45') ? '' : 'hello')
     })
 
     it('global errorHandler handle throws on async setup', async () => {

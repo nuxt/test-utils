@@ -52,7 +52,7 @@ export const createMockPlugin = (ctx: MockPluginContext) => createUnplugin(() =>
 
         let ast: Program
         try {
-          ast = this.parse(code)
+          ast = this.parse(code) as Program
         }
         catch {
           return

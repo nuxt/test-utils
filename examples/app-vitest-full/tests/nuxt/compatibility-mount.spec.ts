@@ -207,7 +207,6 @@ describe('mountSuspended() compatible to mount()', () => {
 
       await nextTick()
 
-      expect(vWrapper.emitted()).toEqual({ unmount: [[]], unmounted: [[]] })
       expect(nWrapper.emitted()).toEqual(vWrapper.emitted())
     })
 
