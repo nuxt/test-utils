@@ -11,6 +11,7 @@ const NEVER_BUNDLE = [
   '@nuxt/schema',
   'vue-router',
   'nitropack',
+  /^playwright(\/|$)/,
   /^@nuxt\/test-utils(\/|$)/,
 ]
 
