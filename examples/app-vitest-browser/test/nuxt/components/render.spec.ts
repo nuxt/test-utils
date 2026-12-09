@@ -217,4 +217,54 @@ describe('Render Component', () => {
 
     expect(onBeforeUnmountFn).toHaveBeenCalledOnce()
   })
+
+  it.for([
+    [true],
+    [false],
+    [undefined],
+  ])('restores _inlineLinks to %s after the last active render unmounts', async ([initial], { onTestFinished }) => {
+    const nuxtApp = useNuxtApp()
+    const original = nuxtApp._inlineLinks
+    onTestFinished(() => {
+      nuxtApp._inlineLinks = original
+    })
+    nuxtApp._inlineLinks = initial
+
+    const first = await render(MyCounter, { shallow: true })
+    const second = await render(MyCounter, { shallow: true })
+    expect(nuxtApp._inlineLinks).toBe(false)
+
+    await first.unmount()
+    expect(nuxtApp._inlineLinks).toBe(false)
+
+    await second.unmount()
+    expect(nuxtApp._inlineLinks).toBe(initial)
+  })
+
+  it('removes container even when onScopeDispose throws on unmount', async () => {
+    const screen = await render(defineComponent({
+      setup() {
+        onScopeDispose(() => {
+          throw new Error('dispose error')
+        })
+      },
+      render: () => h('h1', {}, 'Hello Nuxt!'),
+    }), { scoped: true })
+
+    await expect(() => screen.unmount()).rejects.toThrow('dispose error')
+    expect(document.body).not.toContainElement(screen.container)
+  })
+
+  it('removes container when mount fails', async () => {
+    const childCount = document.body.children.length
+
+    await expect(() => render(defineComponent({
+      setup() {
+        throw new Error('setup error')
+      },
+      render: () => h('h1', {}, 'Hello Nuxt!'),
+    }))).rejects.toThrow('setup error')
+
+    expect(document.body.children).toHaveLength(childCount)
+  })
 })

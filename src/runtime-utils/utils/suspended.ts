@@ -1,8 +1,9 @@
 import { vi } from 'vitest'
-import { Suspense, effectScope, h, nextTick, reactive, getCurrentInstance, onErrorCaptured } from 'vue'
+import { Suspense, effectScope, h, nextTick, reactive, getCurrentInstance, onErrorCaptured, onUnmounted } from 'vue'
 import type { App, ComponentInternalInstance, DefineComponent, RenderFunction, SetupContext, VNode } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import type { ComponentMountingOptions } from '@vue/test-utils'
+import { config } from '@vue/test-utils'
+import type { ComponentMountingOptions, VueWrapper } from '@vue/test-utils'
 
 import { tryUseNuxtApp, useRouter } from '#imports'
 import NuxtRoot from '#build/root-component.mjs'
@@ -34,7 +35,7 @@ export type SetupState<C = unknown> = GetSetupState<C> & AnySetupState
 
 type BaseOptions<C> = Pick<ComponentMountingOptions<C>, 'global'>
 
-type WrapperFn<C> = (c: C, o?: BaseOptions<C>) => unknown
+type WrapperFn<C> = (c: C, o?: BaseOptions<C>) => Pick<VueWrapper, 'unmount'>
 type WrapperFnComponent<Fn> = Fn extends (c: infer C, o: infer _) => infer _ ? C : never
 type WrapperFnOption<Fn> = Fn extends (c: WrapperFnComponent<Fn>, o: infer O) => infer _ ? O : never
 type WrapperFnResult<Fn> = Fn extends (c: WrapperFnComponent<Fn>, o: WrapperFnOption<Fn>) => infer R ? R : never
@@ -85,9 +86,24 @@ export type WrapperSuspendedResult<Fn, C> = WrapperFnResult<Fn> & {
   setupState: SetupState<C>
 }
 
+const LINK_COMPONENT_NAME_RE = /^(?:nuxt|router)-?link$/i
+
 export function cleanupAll() {
-  for (const fn of (window.__cleanup || []).splice(0)) {
-    fn()
+  runCleanups((window.__cleanup || []).splice(0))
+}
+
+function runCleanups(fns: (() => unknown)[], failSilently = false) {
+  const errors: unknown[] = []
+  for (const fn of fns) {
+    try {
+      fn()
+    }
+    catch (error) {
+      errors.push(error)
+    }
+  }
+  if (!failSilently && errors.length) {
+    throw errors.at(0)
   }
 }
 
@@ -101,6 +117,46 @@ function removeCleanup(fn: () => unknown) {
   if (index !== -1) {
     window.__cleanup!.splice(index, 1)
   }
+}
+
+function addSuspendedStates(vueApp: VueApp) {
+  const nuxtApp = vueApp.$nuxt
+  const states = window.__suspendedStates ||= new WeakMap()
+  const state = states.get(nuxtApp) || { count: 0, _inlineLinks: nuxtApp._inlineLinks }
+  state.count++
+  states.set(nuxtApp, state)
+  return () => {
+    state.count--
+    if (state.count === 0) {
+      states.delete(nuxtApp)
+      nuxtApp._inlineLinks = state._inlineLinks
+    }
+  }
+}
+
+function hasLinkStub(stubs: Record<string, unknown> | string[] | undefined) {
+  return Object.entries({
+    ...Array.isArray(config.global.stubs)
+      ? Object.fromEntries(config.global.stubs.map(name => [name, true]))
+      : config.global.stubs,
+    ...Array.isArray(stubs)
+      ? Object.fromEntries(stubs.map(name => [name, true]))
+      : stubs,
+  }).some(([name, value]) => value && LINK_COMPONENT_NAME_RE.test(name))
+}
+
+function shouldDisableInlineLink<C>(
+  vueApp: VueApp,
+  options: ComponentMountingOptions<C>,
+  stubRouterLink: boolean,
+) {
+  if (options.shallow || hasLinkStub(options.global?.stubs)) {
+    return true
+  }
+  if (options.global?.components?.RouterLink) {
+    return options.global?.components?.RouterLink !== vueApp._context.components.RouterLink
+  }
+  return stubRouterLink
 }
 
 function runEffectScope<T>(fn: () => T, register: (fn: () => unknown) => void) {
@@ -136,11 +192,6 @@ export function wrapperSuspended<
 ): Promise<{
   wrapper: WrapperSuspendedResult<Fn, C>
   setProps: (props: object) => void
-  /**
-   * Stop only the effect scopes created by this call, leaving those of other mounted components
-   * alone. `cleanupAll` remains the way to release everything at a test boundary.
-   */
-  cleanup: () => void
 }> {
   const vueApp = resolveVueApp()
 
@@ -151,15 +202,22 @@ export function wrapperSuspended<
     addCleanup(fn)
   }
 
-  function cleanup() {
-    for (const fn of ownCleanups.splice(0)) {
+  function cleanup(failSilently = false) {
+    runCleanups(ownCleanups.splice(0).map(fn => () => {
       removeCleanup(fn)
       fn()
-    }
+    }), failSilently)
   }
 
   const { props = {}, attrs = {} } = options as ComponentMountingOptions<C>
   const { route = '/', scoped = false, spy = false, ...wrapperFnOptions } = options as ComponentMountingOptions<C>
+
+  registerCleanup(addSuspendedStates(vueApp))
+
+  // Disable `<NuxtLink>` inlining so `RouterLink` and component stubs (`shallow`, `global.stubs`) apply.
+  if (shouldDisableInlineLink(vueApp, wrapperFnOptions, stubRouterLink)) {
+    vueApp.$nuxt._inlineLinks = false
+  }
 
   const {
     render: componentRender,
@@ -231,88 +289,111 @@ export function wrapperSuspended<
     },
   }
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, _reject) => {
     let isMountSettled = false
 
-    const wrapper = wrapperFn(
-      {
-        inheritAttrs: false,
-        __cssModules: componentRest.__cssModules,
-        setup: (props: Record<string, unknown>, ctx: SetupContext) => {
-          patchInstanceAppContext()
+    const reject = (error: unknown) => {
+      cleanup(true)
+      _reject(error)
+    }
 
-          wrappedInstance = getCurrentInstance()
-          setupContext = ctx
+    try {
+      const wrapper = wrapperFn(
+        {
+          inheritAttrs: false,
+          __cssModules: componentRest.__cssModules,
+          setup: (props: Record<string, unknown>, ctx: SetupContext) => {
+            patchInstanceAppContext()
 
-          const nuxtRootSetupResult = runEffectScope(
-            () => NuxtRoot.setup(props, {
-              ...ctx,
-              expose: () => {},
-            }),
-            registerCleanup,
-          )
+            wrappedInstance = getCurrentInstance()
+            setupContext = ctx
 
-          onErrorCaptured((error, ...args) => {
-            if (isMountSettled) return
-            isMountSettled = true
-            try {
-              wrappedInstance?.appContext.config.errorHandler?.(error, ...args)
-              reject(error)
-            }
-            catch (error) {
-              reject(error)
-            }
-            return false
-          })
-
-          return nuxtRootSetupResult
-        },
-        render: wrappedRender(() => h(
-          Suspense,
-          {
-            onResolve: () =>
-              nextTick().then(() => {
-                if (isMountSettled) return
-                isMountSettled = true
-
-                wrapper.setupState = setupState as SetupState<C>
-
-                resolve({
-                  wrapper,
-                  setProps: (props) => {
-                    Object.assign(setProps, props)
-                  },
-                  cleanup,
-                })
+            const nuxtRootSetupResult = runEffectScope(
+              () => NuxtRoot.setup(props, {
+                ...ctx,
+                expose: () => {},
               }),
+              registerCleanup,
+            )
+
+            onUnmounted(() => {
+              cleanup()
+            })
+
+            onErrorCaptured((error, ...args) => {
+              if (isMountSettled) return
+              isMountSettled = true
+              try {
+                wrappedInstance?.appContext.config.errorHandler?.(error, ...args)
+                reject(error)
+              }
+              catch (error) {
+                reject(error)
+              }
+              return false
+            })
+
+            return nuxtRootSetupResult
           },
-          {
-            default: () => h(SuspendedHelper),
-          },
-        )),
-      } as C,
-      {
-        ...wrapperFnOptions,
-        global: mergeComponentMountingGlobalOptions(wrapperFnOptions.global, {
-          config: {
-            globalProperties: makeAllPropertiesEnumerable(
-              vueApp.config.globalProperties,
-            ),
-          },
-          directives: vueApp._context.directives,
-          provide: vueApp._context.provides,
-          stubs: {
-            Suspense: false,
-            [SuspendedHelper.name]: false,
-            [ClonedComponent.name]: false,
-          },
-          components: {
-            ...vueApp._context.components,
-            ...(stubRouterLink ? { RouterLink } : {}),
-          },
-        }),
-      },
-    ) as WrapperSuspendedResult<Fn, C>
+          render: wrappedRender(() => h(
+            Suspense,
+            {
+              onResolve: () =>
+                nextTick().then(() => {
+                  if (isMountSettled) return
+                  isMountSettled = true
+
+                  wrapper.setupState = setupState as SetupState<C>
+
+                  const _unmount = wrapper.unmount.bind(wrapper)
+                  wrapper.unmount = () => {
+                    try {
+                      _unmount()
+                    }
+                    finally {
+                      cleanup()
+                    }
+                  }
+
+                  resolve({
+                    wrapper,
+                    setProps: (props) => {
+                      Object.assign(setProps, props)
+                    },
+                  })
+                }),
+            },
+            {
+              default: () => h(SuspendedHelper),
+            },
+          )),
+        } as C,
+        {
+          ...wrapperFnOptions,
+          global: mergeComponentMountingGlobalOptions(wrapperFnOptions.global, {
+            config: {
+              globalProperties: makeAllPropertiesEnumerable(
+                vueApp.config.globalProperties,
+              ),
+            },
+            directives: vueApp._context.directives,
+            provide: vueApp._context.provides,
+            stubs: {
+              Suspense: false,
+              [SuspendedHelper.name]: false,
+              [ClonedComponent.name]: false,
+            },
+            components: {
+              ...vueApp._context.components,
+              ...(stubRouterLink ? { RouterLink } : {}),
+            },
+          }),
+        },
+      ) as WrapperSuspendedResult<Fn, C>
+    }
+    catch (error) {
+      reject(error)
+    }
   })
 }
 
@@ -362,5 +443,6 @@ function makeAllPropertiesEnumerable<V, T extends Record<string, V>>(target: T) 
 declare global {
   interface Window {
     __cleanup?: Array<() => void>
+    __suspendedStates?: WeakMap<VueApp['$nuxt'], { count: number, _inlineLinks: unknown }>
   }
 }

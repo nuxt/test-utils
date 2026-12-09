@@ -333,5 +333,76 @@ describe('renderSuspended handle error', () => {
         consoleWarn.mock.calls.flat().map(String).join('\n'),
       ).not.toContain('[Vue warn]: Component is missing template or render function')
     })
+
+    it('rejects even when onScopeDispose throws on failed mount', async () => {
+      const disposeFn = vi.fn(() => {
+        throw new Error('dispose error')
+      })
+
+      let inlineLinksDuringSetup: unknown
+      const TestComponent = defineComponent({
+        template: '<div></div>',
+        setup() {
+          inlineLinksDuringSetup = useNuxtApp()._inlineLinks
+          onScopeDispose(disposeFn)
+          throw new Error('setup error')
+        },
+      })
+
+      await expect(() => renderSuspended(TestComponent, { scoped: true })).rejects.toThrow('setup error')
+      expect(inlineLinksDuringSetup).toBe(false)
+      expect(disposeFn).toHaveBeenCalledTimes(1)
+      expect(useNuxtApp()._inlineLinks).not.toBe(false)
+    })
+
+    it('rethrows errors thrown by onScopeDispose during cleanup on next mount', async () => {
+      const disposeFn = vi.fn(() => {
+        throw new Error('dispose error')
+      })
+
+      const TestComponent = defineComponent({
+        template: '<div></div>',
+        setup() {
+          onScopeDispose(disposeFn)
+        },
+      })
+
+      await renderSuspended(TestComponent, { scoped: true })
+      expect(disposeFn).toHaveBeenCalledTimes(0)
+      expect(useNuxtApp()._inlineLinks).toBe(false)
+
+      await expect(() => renderSuspended(TestComponent)).rejects.toThrow('dispose error')
+      expect(disposeFn).toHaveBeenCalledTimes(1)
+      expect(useNuxtApp()._inlineLinks).not.toBe(false)
+    })
+
+    it('rethrows errors thrown by onScopeDispose on unmount', async () => {
+      const disposeFn = vi.fn(() => {
+        throw new Error('dispose error')
+      })
+
+      const TestComponent = defineComponent({
+        template: '<div></div>',
+        setup() {
+          onScopeDispose(disposeFn)
+        },
+      })
+
+      const first = await renderSuspended(TestComponent, { scoped: true })
+      expect(disposeFn).toHaveBeenCalledTimes(0)
+      expect(useNuxtApp()._inlineLinks).toBe(false)
+
+      expect(() => first.unmount()).toThrow('dispose error')
+      expect(disposeFn).toHaveBeenCalledTimes(1)
+      expect(useNuxtApp()._inlineLinks).not.toBe(false)
+
+      const second = await renderSuspended(TestComponent)
+      expect(disposeFn).toHaveBeenCalledTimes(1)
+      expect(useNuxtApp()._inlineLinks).toBe(false)
+
+      expect(() => second.unmount()).toThrow('dispose error')
+      expect(disposeFn).toHaveBeenCalledTimes(2)
+      expect(useNuxtApp()._inlineLinks).not.toBe(false)
+    })
   })
 })

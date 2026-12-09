@@ -5,7 +5,7 @@ import { satisfies } from 'verkit/range'
 import { version as nuxtVersion } from 'nuxt/package.json'
 
 import type { VueWrapper } from '@vue/test-utils'
-import { mount } from '@vue/test-utils'
+import { config, mount } from '@vue/test-utils'
 import App from '~/app.vue'
 import OptionsComponent from '~/components/OptionsComponent.vue'
 import WrapperTests from '~/components/WrapperTests.vue'
@@ -711,5 +711,58 @@ describe('watcher cleanup validation', () => {
     expect(wrapper.setupState.getRandom2).toHaveBeenCalled()
     expect(wrapper.setupState.random2).toHaveBeenCalledWith(200)
     expect(wrapper.setupState.input.value).toBe(400)
+  })
+})
+
+describe('NuxtLink and RouterLink stubbing', () => {
+  it.each([
+    [{ NuxtLink: true }],
+    [['NuxtLink']],
+    [{ 'nuxt-link': true }],
+    [['nuxt-link']],
+  ])('stubs NuxtLink via global.stubs %o', async (stubs) => {
+    const wrapper = await mountSuspended(LinkTests, { global: { stubs } })
+    expect(wrapper.html()).toContain('<nuxt-link-stub to="/test"></nuxt-link-stub>')
+  })
+
+  it.for([
+    [{ NuxtLink: true }],
+    [['NuxtLink']],
+    [{ 'nuxt-link': true }],
+    [['nuxt-link']],
+  ])('stubs NuxtLink via config.global.stubs %o', async ([stubs], { onTestFinished }) => {
+    const originalStubs = config.global.stubs
+    onTestFinished(() => {
+      config.global.stubs = originalStubs
+    })
+    config.global.stubs = stubs as typeof config.global.stubs
+    const wrapper = await mountSuspended(LinkTests)
+    expect(wrapper.html()).toContain('<nuxt-link-stub to="/test"></nuxt-link-stub>')
+  })
+
+  it('uses stubbed RouterLink by default', async () => {
+    const wrapper = await mountSuspended(LinkTests, {
+      route: '/test',
+    })
+    expect(wrapper.find('a[href="/test"]').attributes('aria-current')).toBeUndefined()
+  })
+
+  it('uses real RouterLink when provided in global.components', async () => {
+    const wrapper = await mountSuspended(LinkTests, {
+      route: '/test',
+      global: {
+        components: { RouterLink: useNuxtApp().vueApp.component('RouterLink')! },
+      },
+    })
+    expect(wrapper.find('a[href="/test"]').attributes('aria-current')).toBeDefined()
+  })
+
+  it('uses custom RouterLink when provided in global.components', async () => {
+    const wrapper = await mountSuspended(LinkTests, {
+      global: {
+        components: { RouterLink: { template: '<span class="test-custom-link"><slot /></span>' } },
+      },
+    })
+    expect(wrapper.find('.test-custom-link').text()).toBe('Link with string to prop')
   })
 })
