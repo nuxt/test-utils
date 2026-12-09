@@ -97,7 +97,7 @@ export default defineNuxtModule<NuxtVitestOptions>({
       nuxt.options.vite.define['import.meta.vitest'] = 'undefined'
     }
 
-    const h3 = resolveH3Package(nuxt.options.rootDir, nuxt.options.appDir, nuxt.options.modulesDir)
+    const h3 = resolveH3Package(nuxt.options.rootDir, nuxt.options.appDir, nuxt.options.modulesDir, nuxt)
     if (h3) {
       addTypeTemplate({
         filename: 'types/test-utils-h3.d.ts',

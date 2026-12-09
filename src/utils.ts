@@ -7,7 +7,7 @@
 import process from 'node:process'
 import { existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { dirname, join } from 'pathe'
+import { dirname, isAbsolute, join } from 'pathe'
 import { resolveModulePath } from 'exsolve'
 
 type EnvOptions = {
@@ -223,7 +223,10 @@ function tryResolveNuxt(rootDir: string) {
 }
 
 export function getPackageInfo(name: string, dirs: string | string[] = process.cwd()): { rootPath: string, version?: string, packageJson: Record<string, any> } | undefined {
-  const bases = (Array.isArray(dirs) ? dirs : [dirs]).map(dir => dir.endsWith('/') ? dir : `${dir}/`)
+  const bases = (Array.isArray(dirs) ? dirs : [dirs]).filter(Boolean).map(dir => dir.endsWith('/') ? dir : `${dir}/`)
+  if (!bases.length) {
+    return
+  }
   const entry = resolveModulePath(`${name}/package.json`, { from: bases, try: true })
     ?? resolveModulePath(name, { from: bases, try: true })
   if (!entry) {
@@ -244,23 +247,102 @@ export function getPackageInfo(name: string, dirs: string | string[] = process.c
   }
 }
 
-export function resolveH3Package(rootDir: string, appDir: string, modulesDir: string[]): { rootPath: string, version: 1 | 2, packageJson: Record<string, any> } | undefined {
-  const nuxtServerIntegration = getPackageInfo('@nuxt/nitro-server', appDir)
-
-  let nitroPath: string | undefined
-  for (const nitroCandidate of [
-    ...nuxtServerIntegration?.packageJson.dependencies?.nitro
-      ? ['nitro', 'nitro-nightly']
-      : ['nitropack', 'nitropack-nightly'],
-  ]) {
-    nitroPath = resolveModulePath(nitroCandidate, { from: nuxtServerIntegration?.rootPath || appDir, try: true })
-    if (nitroPath) {
-      break
+interface ResolveH3NuxtContext {
+  options?: {
+    server?: {
+      builder?: unknown
     }
   }
+  _serverBuilder?: {
+    meta?: {
+      engine?: {
+        name?: string
+        major?: number
+      }
+    }
+  }
+}
 
-  const h3Info = getPackageInfo('h3', nitroPath ? dirname(nitroPath) : modulesDir)
-    || getPackageInfo('h3', rootDir)
+function getServerBuilderPackageName(builder: unknown): string | undefined {
+  if (typeof builder !== 'string' || builder.startsWith('.') || isAbsolute(builder)) {
+    return undefined
+  }
+  if (builder === 'nitro') {
+    return '@nuxt/nitro-server'
+  }
+  if (builder === 'nitropack') {
+    return '@nuxt/nitropack-server'
+  }
+  if (builder === 'vite') {
+    return '@nuxt/vite-server'
+  }
+  return builder
+}
+
+export function resolveH3Package(
+  rootDir: string,
+  appDir: string,
+  modulesDir: string[],
+  nuxt?: ResolveH3NuxtContext,
+): { rootPath: string, version: 1 | 2, packageJson: Record<string, any> } | undefined {
+  const serverBuilderPkg = getServerBuilderPackageName(nuxt?.options?.server?.builder)
+  const engine = nuxt?._serverBuilder?.meta?.engine
+  const isNonNitroBuilder = engine?.name !== undefined
+    ? engine.name !== 'nitro'
+    : serverBuilderPkg === '@nuxt/vite-server'
+
+  let h3Info: { rootPath: string, version?: string, packageJson: Record<string, any> } | undefined
+
+  if (isNonNitroBuilder) {
+    h3Info = getPackageInfo('h3', modulesDir)
+      || getPackageInfo('h3', rootDir)
+      || getPackageInfo('h3', appDir)
+  }
+
+  if (!h3Info) {
+    let nitroMajor = !isNonNitroBuilder && engine?.name === 'nitro' && typeof engine.major === 'number'
+      ? engine.major
+      : !isNonNitroBuilder && serverBuilderPkg === '@nuxt/nitropack-server'
+          ? 2
+          : undefined
+
+    const serverIntegrationPkg = (!isNonNitroBuilder && serverBuilderPkg) || '@nuxt/nitro-server'
+    const nuxtServerIntegration = getPackageInfo(serverIntegrationPkg, [appDir, rootDir])
+
+    if (nitroMajor === undefined) {
+      const pkg = nuxtServerIntegration?.packageJson
+      const declaresNitro = Boolean(
+        pkg?.dependencies?.nitro
+        || pkg?.dependencies?.['nitro-nightly']
+        || pkg?.peerDependencies?.nitro
+        || pkg?.peerDependencies?.['nitro-nightly'],
+      )
+      nitroMajor = declaresNitro ? 3 : 2
+    }
+
+    const nitroSearchDirs = [...new Set([
+      ...(nuxtServerIntegration ? [nuxtServerIntegration.rootPath] : []),
+      appDir,
+      rootDir,
+      ...modulesDir,
+    ].filter(Boolean))]
+
+    const nitroCandidates = nitroMajor >= 3
+      ? ['nitro', 'nitro-nightly', ...(isNonNitroBuilder ? ['nitropack', 'nitropack-nightly'] : [])]
+      : ['nitropack', 'nitropack-nightly', ...(isNonNitroBuilder ? ['nitro', 'nitro-nightly'] : [])]
+
+    let nitroRootPath: string | undefined
+    for (const nitroCandidate of nitroCandidates) {
+      const nitroInfo = getPackageInfo(nitroCandidate, nitroSearchDirs)
+      if (nitroInfo) {
+        nitroRootPath = nitroInfo.rootPath
+        break
+      }
+    }
+
+    h3Info = (nitroRootPath && getPackageInfo('h3', nitroRootPath))
+      || (!isNonNitroBuilder ? (getPackageInfo('h3', modulesDir) || getPackageInfo('h3', rootDir)) : undefined)
+  }
 
   if (!h3Info) {
     return
