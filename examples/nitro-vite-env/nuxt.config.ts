@@ -4,4 +4,5 @@ export default defineNuxtConfig({
   // default from Nuxt v5, but pinned here so the example keeps testing this code path
   experimental: { nitroViteEnvironment: true },
   compatibilityDate: '2024-04-03',
+  server: { builder: 'nitro' },
 })
