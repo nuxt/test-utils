@@ -51,9 +51,19 @@ export async function mountSuspended<T>(
 
   patchWrapperSetProps(wrapper, setProps)
 
+  if (isVaporComponent(component)) {
+    return wrapper
+  }
+
   const clonedComponent = wrapper.findComponent({ name: clonedComponentName })
 
   return wrappedMountedWrapper(wrapper, clonedComponent)
+}
+
+function isVaporComponent(component: unknown): boolean {
+  return component != null
+    && (typeof component === 'object' || typeof component === 'function')
+    && Reflect.get(component, '__vapor') === true
 }
 
 function wrappedMountedWrapper<T>(wrapper: WrapperResult<T>, component: VueWrapper) {

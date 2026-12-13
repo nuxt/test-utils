@@ -239,6 +239,12 @@ export function wrapperSuspended<
       if (key in app) continue
       app[key] = value
     }
+
+    for (const key of ['vapor', 'vdom'] as const) {
+      if (key in vueApp._context && !(key in app._context)) {
+        Reflect.set(app._context, key, Reflect.get(vueApp._context, key))
+      }
+    }
   }
 
   const ClonedComponent = {
