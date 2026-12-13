@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { mountSuspended, renderSuspended } from '@nuxt/test-utils/runtime'
 
-import { VaporWrapper } from '#components'
+import { VaporWrapper, VdomChild } from '#components'
 
 describe('VaporWrapper', () => {
   it('is compiled as a vapor component', () => {
@@ -16,6 +16,13 @@ describe('VaporWrapper', () => {
       await expect.element(page.getByTestId('vapor-wrapper-text')).toHaveTextContent('vapor wrapper')
       await expect.element(page.getByTestId('vdom-child')).toHaveTextContent('vdom child slot from vapor')
       await expect.element(page.getByTestId('vapor-slot-content')).toHaveTextContent('slot from vapor')
+    })
+
+    // waiting for @vue/test-utils to support component discovery into or through Vapor from a VDOM root
+    it.todo('can find child component via findComponent', async () => {
+      const wrapper = await mountSuspended(VaporWrapper)
+      const child = wrapper.findComponent(VdomChild)
+      expect(child.exists()).toBe(true)
     })
   })
 

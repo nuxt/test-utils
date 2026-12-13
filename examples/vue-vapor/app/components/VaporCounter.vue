@@ -1,6 +1,19 @@
 <script setup lang="ts" vapor>
-const props = defineProps<{ label?: string }>()
+const props = withDefaults(defineProps<{ label?: string }>(), {
+  label: 'counter',
+})
+const emit = defineEmits<{ increment: [count: number] }>()
 const count = ref(0)
+
+function increment() {
+  count.value++
+  emit('increment', count.value)
+}
+
+defineExpose({
+  count,
+  increment,
+})
 </script>
 
 <template>
@@ -8,7 +21,7 @@ const count = ref(0)
     <span data-testid="vapor-counter-label">{{ props.label ?? 'counter' }}</span>
     <button
       data-testid="vapor-counter-button"
-      @click="count++"
+      @click="increment"
     >
       count is {{ count }}
     </button>

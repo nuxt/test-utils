@@ -43,7 +43,7 @@ export async function mountSuspended<T>(
 
   cleanupAll()
 
-  const { wrapper, setProps } = await wrapperSuspended(component, options, {
+  const { wrapper, getProps, setProps } = await wrapperSuspended(component, options, {
     wrapperFn,
     suspendedHelperName,
     clonedComponentName,
@@ -51,8 +51,15 @@ export async function mountSuspended<T>(
 
   patchWrapperSetProps(wrapper, setProps)
 
+  // This can be removed once @vue/test-utils supports finding Vapor components from VDOM.
   if (isVaporComponent(component)) {
-    return wrapper
+    return new Proxy(wrapper, {
+      get: (target, prop, receiver) => {
+        if (prop === 'props') return getProps
+        const value = Reflect.get(target, prop, receiver)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
   }
 
   const clonedComponent = wrapper.findComponent({ name: clonedComponentName })
