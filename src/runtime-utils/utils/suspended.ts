@@ -191,6 +191,7 @@ export function wrapperSuspended<
   },
 ): Promise<{
   wrapper: WrapperSuspendedResult<Fn, C>
+  getProps: (selector?: string) => unknown
   setProps: (props: object) => void
 }> {
   const vueApp = resolveVueApp()
@@ -226,6 +227,7 @@ export function wrapperSuspended<
   } = component as DefineComponent<Record<string, unknown>, Record<string, unknown>>
 
   let wrappedInstance: ComponentInternalInstance | null = null
+  let resolvedProps: Record<string, unknown> | undefined
   let setupContext: SetupContext
   let setupState = {}
 
@@ -239,6 +241,12 @@ export function wrapperSuspended<
       if (key in app) continue
       app[key] = value
     }
+
+    for (const key of ['vapor', 'vdom'] as const) {
+      if (key in vueApp._context && !(key in app._context)) {
+        Reflect.set(app._context, key, Reflect.get(vueApp._context, key))
+      }
+    }
   }
 
   const ClonedComponent = {
@@ -246,6 +254,7 @@ export function wrapperSuspended<
     ...component,
     name: clonedComponentName,
     async setup(props: Record<string, unknown>, instanceContext: SetupContext) {
+      resolvedProps = props
       const currentInstance = getCurrentInstance()
       if (currentInstance) {
         currentInstance.emit = (event, ...args) => {
@@ -357,6 +366,10 @@ export function wrapperSuspended<
 
                   resolve({
                     wrapper,
+                    getProps: (selector) => {
+                      const p = resolvedProps ?? { ...props, ...setProps }
+                      return selector === undefined ? { ...p } : Reflect.get(p, selector)
+                    },
                     setProps: (props) => {
                       Object.assign(setProps, props)
                     },
