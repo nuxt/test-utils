@@ -349,5 +349,35 @@ describe('mocking', () => {
         originalSource: '/some/file.ts',
       })
     })
+
+    it('should prefer an exact component match over stripping the Lazy prefix', async () => {
+      pluginContext.components = [
+        {
+          chunkName: 'Foo',
+          export: 'default',
+          kebabName: 'foo',
+          pascalName: 'Foo',
+          prefetch: false,
+          preload: false,
+          shortPath: 'Foo.vue',
+          filePath: '/test/Foo.vue',
+        },
+        {
+          chunkName: 'LazyFoo',
+          export: 'default',
+          kebabName: 'lazy-foo',
+          pascalName: 'LazyFoo',
+          prefetch: false,
+          preload: false,
+          shortPath: 'LazyFoo.vue',
+          filePath: '/test/LazyFoo.vue',
+        },
+      ]
+
+      expect(await getResult(`
+        import { mockComponent } from '@nuxt/test-utils/runtime'
+        mockComponent('LazyFoo', () => import('./MockComponent.vue'))
+      `)).toContain('vi.mock("/test/LazyFoo.vue",')
+    })
   })
 })
