@@ -8,7 +8,10 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "test": "bun test"
+    "test": "pnpm run test:e2e && pnpm run test:app:build && pnpm run test:app:dev",
+    "test:e2e": "bun test ./test/",
+    "test:app:build": "bun test --preload ./test-app/preload.ts ./test-app/",
+    "test:app:dev": "NUXT_TEST_DEV=true bun test --preload ./test-app/preload.ts ./test-app/"
   },
   "dependencies": {
     "nuxt": "^4.7.1"

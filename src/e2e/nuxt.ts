@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { defu } from 'defu'
 import { useTestContext } from './context.ts'
 import { loadKit } from '../utils.ts'
+import type { TestContext } from './types.ts'
 
 const isNuxtApp = (dir: string) => {
   return existsSync(dir) && (
@@ -18,9 +19,7 @@ const isNuxtApp = (dir: string) => {
   )
 }
 
-const resolveRootDir = () => {
-  const { options } = useTestContext()
-
+const resolveRootDir = ({ options }: TestContext) => {
   const dirs = [
     options.rootDir,
     resolve(options.testDir, options.fixture),
@@ -36,10 +35,8 @@ const resolveRootDir = () => {
   throw new Error('Invalid nuxt app. (Please explicitly set `options.rootDir` pointing to a valid nuxt app)')
 }
 
-export async function loadFixture() {
-  const ctx = useTestContext()
-
-  ctx.options.rootDir = resolveRootDir()
+export async function loadFixtureForContext(ctx: TestContext) {
+  ctx.options.rootDir = resolveRootDir(ctx)
 
   const randomId = Math.random().toString(36).slice(2, 8)
   const buildDir = ctx.options.buildDir || resolve(ctx.options.rootDir, '.nuxt', 'test', randomId)
@@ -80,8 +77,11 @@ export async function loadFixture() {
   }
 }
 
-export async function buildFixture() {
-  const ctx = useTestContext()
+export async function loadFixture() {
+  return loadFixtureForContext(useTestContext())
+}
+
+export async function buildFixtureForContext(ctx: TestContext) {
   const { buildNuxt, logger } = await loadKit(ctx.options.rootDir)
 
   // Hide build info for test
@@ -91,4 +91,8 @@ export async function buildFixture() {
     logger.level = prevLevel
     logger.restoreAll()
   })
+}
+
+export async function buildFixture() {
+  return buildFixtureForContext(useTestContext())
 }

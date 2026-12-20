@@ -6,7 +6,8 @@ import type { $Fetch, FetchOptions } from 'ofetch'
 import { fetch as _fetch, createFetch } from 'ofetch'
 import { resolve } from 'pathe'
 import { joinURL } from 'ufo'
-import { useTestContext } from './context.ts'
+import { getContext, useTestContext } from './context.ts'
+import { waitWithTimeout } from './utils.ts'
 import { resolveNuxtCli, toSerializable } from '../utils.ts'
 import type { TestContext } from './types.ts'
 
@@ -29,9 +30,8 @@ export interface StartServerOptions {
 
 const MAX_START_ATTEMPTS = 5
 
-export async function startServer(options: StartServerOptions = {}) {
-  const ctx = useTestContext()
-  await stopServer()
+export async function startServerForContext(ctx: TestContext, options: StartServerOptions = {}) {
+  await stopServerForContext(ctx)
   if (ctx.disposed) {
     throw new Error('Test context has been torn down; refusing to start a server.')
   }
@@ -111,12 +111,12 @@ export async function startServer(options: StartServerOptions = {}) {
     // The context can be disposed while a caller was still building, in which
     // case the process we just spawned would be orphaned.
     if (ctx.disposed) {
-      await stopServer()
+      await stopServerForContext(ctx)
       throw new Error('Test context has been torn down; server was stopped again.')
     }
 
     try {
-      await waitForServer({ host, port, startedAt })
+      await waitForServer({ host, port, startedAt }, ctx)
       return
     }
     catch (error) {
@@ -128,6 +128,10 @@ export async function startServer(options: StartServerOptions = {}) {
   }
 
   throw lastError
+}
+
+export async function startServer(options: StartServerOptions = {}) {
+  return startServerForContext(useTestContext(), options)
 }
 
 function serializeDevOverrides(nuxtConfig: TestContext['options']['nuxtConfig']) {
@@ -162,16 +166,7 @@ async function flushServerLogs(ctx: TestContext) {
   if (!collected) {
     return
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, 1_000)
-  })
-  try {
-    await Promise.race([collected, timeout])
-  }
-  finally {
-    clearTimeout(timer)
-  }
+  await waitWithTimeout(collected, 1_000)
 }
 
 function earlyExitError(ctx: TestContext, elapsed: number) {
@@ -204,8 +199,7 @@ function isPortInUseError(error: unknown, ctx: TestContext): boolean {
   return /EADDRINUSE|address already in use|is already in use/i.test(`${error.message}\n${ctx.serverLogs.join('\n')}`)
 }
 
-async function waitForServer({ host, port, startedAt }: WaitForServerOptions) {
-  const ctx = useTestContext()
+async function waitForServer({ host, port, startedAt }: WaitForServerOptions, ctx: TestContext) {
   const dev = ctx.options.dev
   const baseURL = ctx.nuxt?.options.app.baseURL ?? '/'
   const deadline = Date.now() + ctx.options.serverStartTimeout
@@ -227,7 +221,7 @@ async function waitForServer({ host, port, startedAt }: WaitForServerOptions) {
     if (hasExited(ctx.serverProcess)) {
       await flushServerLogs(ctx)
       const error = earlyExitError(ctx, Date.now() - startedAt)
-      await stopServer()
+      await stopServerForContext(ctx)
       throw error
     }
     try {
@@ -268,7 +262,7 @@ async function waitForServer({ host, port, startedAt }: WaitForServerOptions) {
     )
   }
 
-  await stopServer()
+  await stopServerForContext(ctx)
   throw error
 }
 
@@ -288,8 +282,7 @@ function killProcessTree(pid: number) {
   }
 }
 
-export async function stopServer() {
-  const ctx = useTestContext()
+export async function stopServerForContext(ctx: TestContext) {
   const proc = ctx.serverProcess
   if (!proc) {
     return
@@ -299,12 +292,11 @@ export async function stopServer() {
   // tinyexec resolves the process when it exits; swallow non-zero exits since
   // we're killing it on purpose.
   const exited = Promise.resolve(proc).then(() => {}, () => {})
-  const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
   const pid = proc.pid
   if (isWindows && pid !== undefined) {
     killProcessTree(pid)
-    await Promise.race([exited, sleep(5_000)])
+    await waitWithTimeout(exited, 5_000)
     return
   }
 
@@ -312,11 +304,15 @@ export async function stopServer() {
   // Wait for the child to actually exit, escalating to SIGKILL if it lingers.
   // Without this, callers can race a still-running server and leave orphan
   // processes holding the port.
-  await Promise.race([exited, sleep(5_000)])
+  await waitWithTimeout(exited, 5_000)
   if (proc.exitCode == null) {
     proc.kill('SIGKILL')
-    await Promise.race([exited, sleep(5_000)])
+    await waitWithTimeout(exited, 5_000)
   }
+}
+
+export async function stopServer() {
+  return stopServerForContext(useTestContext())
 }
 
 /**
@@ -336,18 +332,25 @@ export function clearServerLogs(): void {
   useTestContext().serverLogs = []
 }
 
+export function fetchForContext(ctx: Pick<TestContext, 'url'>, path: string, options?: RequestInit) {
+  return globalFetch(urlForContext(ctx, path), options)
+}
+
 export function fetch(path: string, options?: RequestInit) {
-  return globalFetch(url(path), options)
+  return fetchForContext(getContext(), path, options)
 }
 
 const _$fetch = createFetch({ fetch: globalFetch })
+
+export function createFetchForContext(ctx: Pick<TestContext, 'url'>): typeof $fetch {
+  return ((path: string, options?: FetchOptions) => _$fetch(urlForContext(ctx, path), options)) as typeof $fetch
+}
 
 export const $fetch = function $fetch(path: string, options?: FetchOptions) {
   return _$fetch(url(path), options)
 } as '$fetch' extends keyof typeof globalThis ? typeof globalThis.$fetch : $Fetch
 
-export function url(path: string) {
-  const ctx = useTestContext()
+export function urlForContext(ctx: Pick<TestContext, 'url'>, path: string) {
   if (!ctx.url) {
     throw new Error('url is not available (is server option enabled?)')
   }
@@ -355,4 +358,8 @@ export function url(path: string) {
     return path
   }
   return joinURL(ctx.url, path)
+}
+
+export function url(path: string) {
+  return urlForContext(getContext(), path)
 }

@@ -1,8 +1,10 @@
 import defu from 'defu'
 import { test as base } from '@playwright/test'
 import type { Page, Response } from 'playwright-core'
-import type { GotoOptions, TestOptions as SetupOptions, TestHooks } from './e2e.ts'
-import { createTest, url, waitForHydration } from './e2e.ts'
+import type { GotoOptions, SetupTestAppOptions, TestOptions as SetupOptions, TestHooks } from './e2e.ts'
+import { createTest, setupTestApp as _setupTestApp, url, waitForHydration } from './e2e.ts'
+import { getTestAppContext } from './e2e/app/context.ts'
+import { waitWithTimeout } from './e2e/utils.ts'
 
 // Playwright fixture options must be static, so they cannot read the resolved
 // `setupTimeout`. This is only a backstop: the fixture below races its own
@@ -52,26 +54,17 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
   defaults: [{ nuxt: undefined }, { option: true, scope: 'worker' }],
   _nuxtHooks: [
     async ({ nuxt, defaults }, use) => {
-      const hooks = createTest(defu(nuxt || {}, defaults.nuxt || {}))
+      const hooks = createTest(resolveNuxtOptions(nuxt, defaults))
       const { setupTimeout } = hooks.ctx.options
 
       const setup = hooks.beforeAll()
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const timedOut = await Promise.race([
-        setup.then(() => false),
-        new Promise<true>((resolve) => {
-          timer = setTimeout(() => resolve(true), setupTimeout)
-        }),
-      ]).finally(() => clearTimeout(timer))
+      const timedOut = await waitWithTimeout(setup, setupTimeout)
 
       if (timedOut) {
         // The abandoned setup may still spawn a server after this teardown, so
         // wait for it to settle and tear down once more.
         await hooks.afterAll()
-        await Promise.race([
-          setup.catch(() => {}),
-          new Promise(resolve => setTimeout(resolve, ABANDONED_SETUP_GRACE)),
-        ])
+        await waitWithTimeout(setup.catch(() => {}), ABANDONED_SETUP_GRACE)
         await hooks.afterAll()
         const logs = hooks.ctx.serverLogs.slice(-50).join('\n')
         throw new Error(`Nuxt test setup timed out after ${setupTimeout}ms. Increase \`setupTimeout\` in your \`nuxt\` fixture options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
@@ -99,4 +92,43 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
   },
 })
 
+/**
+ * Builds and starts a Nuxt server once to be shared across Playwright tests.
+ *
+ * @param options - options for setting up the test server.
+ * @returns teardown function
+ * @example
+ * ```ts
+ * // global-setup.ts
+ * import { setupTestApp } from '@nuxt/test-utils/playwright'
+ *
+ * export default async () => {
+ *   const teardown = await setupTestApp()
+ *   return async () => {
+ *     await teardown()
+ *   }
+ * }
+ * ```
+ */
+export function setupTestApp(options: Omit<SetupTestAppOptions, 'browserOptions' | 'runner'> = {}) {
+  return _setupTestApp(options)
+}
+
 export { expect } from '@playwright/test'
+
+function resolveNuxtOptions(
+  nuxt: ConfigOptions['nuxt'],
+  defaults: ConfigOptions['defaults'],
+): Partial<SetupOptions> {
+  const resolved = defu(nuxt || {}, defaults?.nuxt || {})
+  const appContext = getTestAppContext()
+  if (appContext && appContext.url) {
+    return defu(resolved, {
+      ...appContext.options,
+      host: appContext.url,
+      // server is already started so skip fixture
+      fixture: '',
+    } as Partial<SetupOptions>)
+  }
+  return resolved
+}
