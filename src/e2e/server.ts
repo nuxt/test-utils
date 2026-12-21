@@ -33,7 +33,7 @@ const MAX_START_ATTEMPTS = 5
 export async function startServerForContext(ctx: TestContext, options: StartServerOptions = {}) {
   await stopServerForContext(ctx)
   if (ctx.disposed) {
-    throw new Error('Test context has been torn down; refusing to start a server.')
+    throw new Error('Test context has been torn down; stopped waiting for server.')
   }
 
   const host = '127.0.0.1'
@@ -212,6 +212,10 @@ async function waitForServer({ host, port, startedAt }: WaitForServerOptions, ct
   let lastError: unknown
   let scannedLogs = 0
   while (Date.now() < deadline) {
+    if (ctx.disposed) {
+      throw new Error('Test context has been torn down while waiting for server.')
+    }
+
     // `nuxi _dev` silently falls back to another port when the requested one is
     // taken, so follow it rather than polling a URL nothing is listening on.
     while (scannedLogs < ctx.serverLogs.length) {
