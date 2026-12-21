@@ -68,6 +68,7 @@ export async function startServerForContext(ctx: TestContext, options: StartServ
             ...options.env,
             __NUXT_TEST_DEV_ARGS__: JSON.stringify([...ctx.options.envName ? ['--envName', ctx.options.envName] : []]),
             __NUXT_TEST_DEV_OVERRIDES__: serializeDevOverrides(ctx.options.nuxtConfig),
+            NUXT_TEST_APP_CONTEXT: undefined,
           },
         },
       })
@@ -94,6 +95,7 @@ export async function startServerForContext(ctx: TestContext, options: StartServ
               CONSOLA_LEVEL: logLevel,
               ...ctx.options.env,
               ...options.env,
+              NUXT_TEST_APP_CONTEXT: undefined,
             },
           },
         },
