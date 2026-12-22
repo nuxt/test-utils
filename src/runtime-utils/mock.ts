@@ -190,7 +190,7 @@ export function unmockNuxtImport<T = unknown>(
 
 /**
  * `mockComponent` allows you to mock Nuxt's component.
- * @param path - component name in PascalCase, or the relative path of the component.
+ * @param path - component name in PascalCase or kebab-case, or the relative path of the component.
  * @param setup - factory function that returns the mocked component.
  * @example
  * ```ts
