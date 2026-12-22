@@ -34,9 +34,9 @@ describe('setupTestApp', () => {
     })).rejects.toThrow(/requires Vitest's `project`/)
   })
 
-  it('exposes NUXT_TEST_APP_CONTEXT for env-based runners and clears it on teardown', async () => {
+  it('exposes __NUXT_TEST_APP_CONTEXT__ for env-based runners and clears it on teardown', async () => {
     vi.stubEnv('VITEST', '')
-    vi.stubEnv('NUXT_TEST_APP_CONTEXT', undefined)
+    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
 
     const teardown = await setupTestApp({
       host: 'http://127.0.0.1:3000',
@@ -45,19 +45,19 @@ describe('setupTestApp', () => {
       runner: 'bun',
     })
 
-    const stored: TestAppContext = JSON.parse(process.env.NUXT_TEST_APP_CONTEXT!)
+    const stored: TestAppContext = JSON.parse(process.env.__NUXT_TEST_APP_CONTEXT__!)
     expect(stored.url).toBe('http://127.0.0.1:3000/')
     expect(stored.options.runner).toBe('bun')
     expect(url('/test')).toBe('http://127.0.0.1:3000/test')
     expect(isDev()).toBe(true)
 
     await teardown()
-    expect(process.env.NUXT_TEST_APP_CONTEXT).toBeUndefined()
+    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBeUndefined()
   })
 
   it('ignores subsequent teardown calls', async () => {
     vi.stubEnv('VITEST', '')
-    vi.stubEnv('NUXT_TEST_APP_CONTEXT', undefined)
+    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
 
     const teardown = await setupTestApp({
       host: 'http://127.0.0.1:3000',
@@ -66,17 +66,35 @@ describe('setupTestApp', () => {
     })
 
     await teardown()
-    expect(process.env.NUXT_TEST_APP_CONTEXT).toBeUndefined()
+    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBeUndefined()
 
-    vi.stubEnv('NUXT_TEST_APP_CONTEXT', 'next')
+    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', 'next')
     await teardown()
-    expect(process.env.NUXT_TEST_APP_CONTEXT).toBe('next')
+    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBe('next')
+  })
+
+  it('throws when called again before teardown for env-based runners', async ({ onTestFinished }) => {
+    vi.stubEnv('VITEST', '')
+    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
+
+    const teardown = await setupTestApp({
+      host: 'http://127.0.0.1:3000',
+      fixture: '',
+    })
+    onTestFinished(teardown)
+
+    await expect(setupTestApp({
+      host: 'http://127.0.0.1:3001',
+      fixture: '',
+    })).rejects.toThrow(/has already been called/)
+
+    expect(url('/')).toBe('http://127.0.0.1:3000/')
   })
 
   it('rethrows setup errors', async () => {
     await expect(setupTestApp({
       rootDir: '/nonexistent-nuxt-app-dir',
-    })).rejects.toThrow(/Invalid nuxt app/)
+    }, { provide: vi.fn() })).rejects.toThrow(/Invalid nuxt app/)
   })
 
   it('throws on setupTimeout', async () => {
@@ -88,7 +106,7 @@ describe('setupTestApp', () => {
       waitFor: 1500,
       setupTimeout: 1000,
       teardownTimeout: 1000,
-    })
+    }, { provide: vi.fn() })
 
     await Promise.all([
       expect(promise).rejects.toThrow(/timed out after 1000ms/),

@@ -13,6 +13,7 @@ import {
   getTestAppContext,
   preloadTestAppContext,
   setTestAppContext,
+  validateTestAppContext,
 } from './context.ts'
 import type { ContextProvider, TestAppContext } from './context.ts'
 
@@ -56,18 +57,14 @@ export interface TestApp {
  * ```
  */
 export async function setupTestApp(options: SetupTestAppOptions = {}, provider?: ContextProvider) {
+  validateTestAppContext(provider)
+
   const ctx = initTestContext(options as Partial<TestOptions>)
 
   await setupServerWithTimeout(ctx)
 
-  try {
-    ctx.teardown ??= []
-    ctx.teardown.unshift(setTestAppContext(ctx, provider))
-  }
-  catch (error) {
-    await teardownTest(ctx).catch(() => {})
-    throw error
-  }
+  ctx.teardown ??= []
+  ctx.teardown.unshift(setTestAppContext(ctx, provider))
 
   return () => teardownTest(ctx)
 }

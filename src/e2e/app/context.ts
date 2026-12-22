@@ -16,21 +16,27 @@ export interface TestAppContext {
 }
 
 interface ContextAdapter {
+  validate: (provider?: ContextProvider) => void
   set: (context: TestAppContext, provider?: ContextProvider) => (() => void) | void
   get: () => TestAppContext | undefined
   preload?: () => Promise<void>
 }
 
 const envContextAdapter: ContextAdapter = {
+  validate() {
+    if (process.env.__NUXT_TEST_APP_CONTEXT__) {
+      throw new Error('`setupTestApp()` has already been called in this process')
+    }
+  },
   set(context) {
-    process.env.NUXT_TEST_APP_CONTEXT = JSON.stringify(context)
+    process.env.__NUXT_TEST_APP_CONTEXT__ = JSON.stringify(context)
     return () => {
-      delete process.env.NUXT_TEST_APP_CONTEXT
+      delete process.env.__NUXT_TEST_APP_CONTEXT__
     }
   },
   get() {
-    return process.env.NUXT_TEST_APP_CONTEXT
-      ? JSON.parse(process.env.NUXT_TEST_APP_CONTEXT)
+    return process.env.__NUXT_TEST_APP_CONTEXT__
+      ? JSON.parse(process.env.__NUXT_TEST_APP_CONTEXT__)
       : undefined
   },
 }
@@ -41,11 +47,13 @@ function createVitestContextAdapter(): ContextAdapter {
   let vitestInject: typeof import('vitest')['inject'] | undefined
 
   return {
-    set(context, { provide } = {}) {
+    validate({ provide } = {}) {
       if (!provide) {
         throw new Error('`setupTestApp()` requires Vitest\'s `project` (e.g. `(project) => setupTestApp(options, project)`)')
       }
-      provide(NUXT_TEST_CONTEXT_KEY as never, context as never)
+    },
+    set(context, { provide } = {}) {
+      provide!(NUXT_TEST_CONTEXT_KEY as never, context as never)
     },
     get() {
       return vitestInject?.(NUXT_TEST_CONTEXT_KEY as never)
@@ -67,6 +75,10 @@ function getContextAdapter() {
 
 function pickContextOptions({ browserOptions, dev, runner, setupTimeout, teardownTimeout }: Partial<TestOptions>) {
   return { browserOptions, dev, runner, setupTimeout, teardownTimeout }
+}
+
+export function validateTestAppContext(provider?: ContextProvider) {
+  getContextAdapter().validate(provider)
 }
 
 export function setTestAppContext(ctx: TestAppContext, provider?: ContextProvider) {
