@@ -7,7 +7,7 @@ import { createFetchForContext, fetchForContext, urlForContext } from '../server
 import type { $fetch, fetch, url } from '../server.ts'
 import { setupClient, setupServer, teardownTest } from '../setup.ts'
 import { setupMaps } from '../setup/index.ts'
-import { waitWithTimeout, warnIfVitestNuxtEnv } from '../utils.ts'
+import { waitWithTeardown, warnIfVitestNuxtEnv } from '../utils.ts'
 import type { TestContext, TestOptions } from '../types.ts'
 import {
   getTestAppContext,
@@ -125,25 +125,17 @@ export async function useTestApp(options: UseTestAppOptions = {}): Promise<TestA
 }
 
 async function setupServerWithTimeout(ctx: TestContext) {
-  const { setupTimeout } = ctx.options
-  const setupPromise = setupServer(ctx)
-  const teardown = () => teardownTest(ctx).catch(() => {})
+  const { setupTimeout, teardownTimeout } = ctx.options
 
-  const timedOut = await waitWithTimeout(setupPromise, setupTimeout).catch(async (error) => {
-    await teardown()
-    throw error
+  const timedOut = await waitWithTeardown(setupServer(ctx), {
+    timeout: setupTimeout,
+    teardownTimeout,
+    teardown: () => teardownTest(ctx),
   })
 
   if (timedOut) {
-    // Wait for the abandoned setup to settle and tear down once more in case it
-    // created resources after the first teardown.
-    const cleanupPromise = setupPromise.catch(() => {}).finally(teardown)
-
-    await teardown()
-    await waitWithTimeout(cleanupPromise, ctx.options.teardownTimeout)
-
     const logs = ctx.serverLogs.slice(-50).join('\n')
-    throw new Error(`Nuxt globalSetup timed out after ${setupTimeout}ms. Increase \`setupTimeout\` in your options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
+    throw new Error(`Nuxt test setup timed out after ${setupTimeout}ms. Increase \`setupTimeout\` in your \`setupTestApp()\` options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
   }
 }
 

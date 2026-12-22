@@ -71,8 +71,9 @@ export async function teardownTest(ctx: TestContext) {
   }
 
   if (ctx.teardown?.length) {
-    const teardownFns = ctx.teardown.splice(0)
-    await runWithTimeout('running teardown hooks', () => Promise.all(teardownFns.map(fn => run(async () => fn()))))
+    await Promise.all(ctx.teardown.splice(0).map(
+      fn => runWithTimeout('running teardown hooks', async () => fn())),
+    )
   }
 
   if (errors.length) {

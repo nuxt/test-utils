@@ -4,7 +4,7 @@ import type { Page, Response } from 'playwright-core'
 import type { GotoOptions, SetupTestAppOptions, TestOptions as SetupOptions, TestHooks } from './e2e.ts'
 import { createTest, setupTestApp as _setupTestApp, url, waitForHydration } from './e2e.ts'
 import { getTestAppContext } from './e2e/app/context.ts'
-import { waitWithTimeout } from './e2e/utils.ts'
+import { waitWithTeardown } from './e2e/utils.ts'
 
 // Playwright fixture options must be static, so they cannot read the resolved
 // `setupTimeout`. This is only a backstop: the fixture below races its own
@@ -57,15 +57,13 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
       const hooks = createTest(resolveNuxtOptions(nuxt, defaults))
       const { setupTimeout } = hooks.ctx.options
 
-      const setup = hooks.beforeAll()
-      const timedOut = await waitWithTimeout(setup, setupTimeout)
+      const timedOut = await waitWithTeardown(hooks.beforeAll(), {
+        timeout: setupTimeout,
+        teardownTimeout: ABANDONED_SETUP_GRACE,
+        teardown: hooks.afterAll,
+      })
 
       if (timedOut) {
-        // The abandoned setup may still spawn a server after this teardown, so
-        // wait for it to settle and tear down once more.
-        await hooks.afterAll()
-        await waitWithTimeout(setup.catch(() => {}), ABANDONED_SETUP_GRACE)
-        await hooks.afterAll()
         const logs = hooks.ctx.serverLogs.slice(-50).join('\n')
         throw new Error(`Nuxt test setup timed out after ${setupTimeout}ms. Increase \`setupTimeout\` in your \`nuxt\` fixture options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
       }
@@ -121,14 +119,31 @@ function resolveNuxtOptions(
   defaults: ConfigOptions['defaults'],
 ): Partial<SetupOptions> {
   const resolved = defu(nuxt || {}, defaults?.nuxt || {})
+  if (resolved.host) {
+    return resolved
+  }
+
   const appContext = getTestAppContext()
-  if (appContext && appContext.url) {
-    return defu(resolved, {
+  if (!appContext || !appContext.url) {
+    return resolved
+  }
+
+  const { browser, browserOptions, setupTimeout, teardownTimeout, ...ignored } = resolved
+
+  if (Object.keys(ignored).length) {
+    console.warn(
+      '[@nuxt/test-utils] These options cannot be passed to the `setupTestApp()` server and will be ignored: '
+      + Object.keys(ignored).map(key => `\`${key}\``).join(', '),
+    )
+  }
+
+  return defu(
+    { browser, browserOptions, setupTimeout, teardownTimeout },
+    {
       ...appContext.options,
       host: appContext.url,
       // server is already started so skip fixture
       fixture: '',
-    } as Partial<SetupOptions>)
-  }
-  return resolved
+    },
+  ) as Partial<SetupOptions>
 }
