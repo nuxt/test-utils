@@ -70,7 +70,7 @@ export async function setupTestApp(options: SetupTestAppOptions = {}, provider?:
 }
 
 /**
- * Uses the shared Nuxt server started by `setupTestApp()` in the current test file.
+ * Uses the shared Nuxt server started by `setupTestApp()` in the current test file and returns the supported utilities to interact with it.
  *
  * @param options - options for the test file.
  * @returns test utilities
