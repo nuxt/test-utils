@@ -33,7 +33,7 @@ const MAX_START_ATTEMPTS = 5
 export async function startServerForContext(ctx: TestContext, options: StartServerOptions = {}) {
   await stopServerForContext(ctx)
   if (ctx.disposed) {
-    throw new Error('Test context has been torn down; stopped waiting for server.')
+    throw new Error('Test context has been torn down; refusing to start a server.')
   }
 
   const host = '127.0.0.1'
@@ -348,13 +348,16 @@ export function fetch(path: string, options?: RequestInit) {
 
 const _$fetch = createFetch({ fetch: globalFetch })
 
+type $FetchInstance = '$fetch' extends keyof typeof globalThis ? typeof globalThis.$fetch : $Fetch
+type $FetchFn = $FetchInstance & Record<keyof $FetchInstance, never>
+
 export function createFetchForContext(ctx: Pick<TestContext, 'url'>): typeof $fetch {
   return ((path: string, options?: FetchOptions) => _$fetch(urlForContext(ctx, path), options)) as typeof $fetch
 }
 
 export const $fetch = function $fetch(path: string, options?: FetchOptions) {
   return _$fetch(url(path), options)
-} as '$fetch' extends keyof typeof globalThis ? typeof globalThis.$fetch : $Fetch
+} as $FetchFn
 
 export function urlForContext(ctx: Pick<TestContext, 'url'>, path: string) {
   if (!ctx.url) {

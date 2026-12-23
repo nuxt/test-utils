@@ -39,28 +39,27 @@ export async function waitWithTimeout(promise: Promise<unknown>, ms: number): Pr
   }
 }
 
-export async function waitWithTeardown(
-  promise: Promise<unknown>,
+export async function runWithTeardown(
+  fn: () => Promise<unknown>,
   options: {
     timeout: number
     teardownTimeout: number
     teardown: () => Promise<unknown>
   },
 ): Promise<boolean> {
-  const safeTeardown = () => options.teardown().catch(() => {})
+  const tryTeardown = () => options.teardown().catch(() => {})
+  const promise = Promise.resolve().then(fn)
 
   const timedOut = await waitWithTimeout(promise, options.timeout).catch(async (error) => {
-    await safeTeardown()
+    await tryTeardown()
     throw error
   })
 
   if (timedOut) {
+    await tryTeardown()
     // Wait for the abandoned promise to settle and tear down once more in case it
     // created resources after the first teardown.
-    const cleanupPromise = promise.catch(() => {}).finally(safeTeardown)
-
-    await safeTeardown()
-    await waitWithTimeout(cleanupPromise, options.teardownTimeout)
+    await waitWithTimeout(promise.catch(() => {}).then(tryTeardown), options.teardownTimeout)
   }
 
   return timedOut

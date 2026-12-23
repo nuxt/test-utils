@@ -3,10 +3,12 @@ import { detectTestRunner } from '../utils.ts'
 import type { TestOptions, TestRunner } from '../types.ts'
 
 /**
- * Object used to share test context from `globalSetup` with test workers
- * (e.g. Vitest's `TestProject`).
+ * Context provider used to share test context from `globalSetup` with test workers.
  */
 export interface ContextProvider {
+  /**
+   * `provide` method from Vitest's `TestProject`.
+   */
   provide?: (key: never, value: never) => void
 }
 
@@ -29,6 +31,7 @@ const envContextAdapter: ContextAdapter = {
     }
   },
   set(context) {
+    envContextAdapter.validate()
     process.env.__NUXT_TEST_APP_CONTEXT__ = JSON.stringify(context)
     return () => {
       delete process.env.__NUXT_TEST_APP_CONTEXT__

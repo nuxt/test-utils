@@ -7,8 +7,8 @@ import { createFetchForContext, fetchForContext, urlForContext } from '../server
 import type { $fetch, fetch, url } from '../server.ts'
 import { setupClient, setupServer, teardownTest } from '../setup.ts'
 import { setupMaps } from '../setup/index.ts'
-import { waitWithTeardown, warnIfVitestNuxtEnv } from '../utils.ts'
-import type { TestContext, TestOptions } from '../types.ts'
+import { runWithTeardown, warnIfVitestNuxtEnv } from '../utils.ts'
+import type { TestOptions } from '../types.ts'
 import {
   getTestAppContext,
   preloadTestAppContext,
@@ -37,23 +37,31 @@ export interface TestApp {
 }
 
 /**
- * Builds and starts a Nuxt server once to be shared across test files via `useTestApp()`.
+ * Sets up a Nuxt app in global setup to be shared across test files via `useTestApp()`.
+ * Call this once per process (or per project in Vitest).
  *
- * @param options - options for setting up the test server.
- * @param provider - context provider (e.g. Vitest's `TestProject`).
+ * @param options - options for setting up the shared test app.
+ * @param provider - context provider.
  * @returns teardown function
  * @example
  * ```ts
- * // test/e2e/global-setup.ts
+ * // Vitest (test/e2e/global-setup.ts)
  * import type { TestProject } from 'vitest/node'
  * import { setupTestApp } from '@nuxt/test-utils/e2e'
  *
  * export default async (project: TestProject) => {
  *   const teardown = await setupTestApp({}, project)
- *   return async () => {
- *     await teardown()
- *   }
+ *   return teardown
  * }
+ * ```
+ * @example
+ * ```ts
+ * // Bun (bun test --preload ./test/e2e/preload.ts)
+ * import { afterAll } from 'bun:test'
+ * import { setupTestApp } from '@nuxt/test-utils/e2e'
+ *
+ * const teardown = await setupTestApp()
+ * afterAll(teardown)
  * ```
  */
 export async function setupTestApp(options: SetupTestAppOptions = {}, provider?: ContextProvider) {
@@ -61,16 +69,28 @@ export async function setupTestApp(options: SetupTestAppOptions = {}, provider?:
 
   const ctx = initTestContext(options as Partial<TestOptions>)
 
-  await setupServerWithTimeout(ctx)
+  const timedOut = await runWithTeardown(async () => {
+    await setupServer(ctx)
+    if (!ctx.disposed) {
+      ctx.teardown ??= []
+      ctx.teardown.unshift(setTestAppContext(ctx, provider))
+    }
+  }, {
+    timeout: ctx.options.setupTimeout,
+    teardownTimeout: ctx.options.teardownTimeout,
+    teardown: () => teardownTest(ctx),
+  })
 
-  ctx.teardown ??= []
-  ctx.teardown.unshift(setTestAppContext(ctx, provider))
+  if (timedOut) {
+    const logs = ctx.serverLogs.slice(-50).join('\n')
+    throw new Error(`Nuxt test setup timed out after ${ctx.options.setupTimeout}ms. Increase \`setupTimeout\` in your \`setupTestApp()\` options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
+  }
 
   return () => teardownTest(ctx)
 }
 
 /**
- * Uses the shared Nuxt server started by `setupTestApp()` in the current test file and returns the supported utilities to interact with it.
+ * Uses the shared Nuxt app set up by `setupTestApp()` in the current test file and returns the supported utilities to interact with it.
  *
  * @param options - options for the test file.
  * @returns test utilities
@@ -118,21 +138,6 @@ export async function useTestApp(options: UseTestAppOptions = {}): Promise<TestA
     isDev: () => ctx.options.dev,
     createPage: (path, options) => createPageForContext(ctx, path, options),
     getBrowser: () => getBrowserForContext(ctx),
-  }
-}
-
-async function setupServerWithTimeout(ctx: TestContext) {
-  const { setupTimeout, teardownTimeout } = ctx.options
-
-  const timedOut = await waitWithTeardown(setupServer(ctx), {
-    timeout: setupTimeout,
-    teardownTimeout,
-    teardown: () => teardownTest(ctx),
-  })
-
-  if (timedOut) {
-    const logs = ctx.serverLogs.slice(-50).join('\n')
-    throw new Error(`Nuxt test setup timed out after ${setupTimeout}ms. Increase \`setupTimeout\` in your \`setupTestApp()\` options if this is expected.${logs ? `\n\nServer output:\n${logs}` : ''}`)
   }
 }
 

@@ -4,7 +4,7 @@ import type { Page, Response } from 'playwright-core'
 import type { GotoOptions, SetupTestAppOptions, TestOptions as SetupOptions, TestHooks } from './e2e.ts'
 import { createTest, setupTestApp as _setupTestApp, url, waitForHydration } from './e2e.ts'
 import { getTestAppContext } from './e2e/app/context.ts'
-import { waitWithTeardown } from './e2e/utils.ts'
+import { runWithTeardown } from './e2e/utils.ts'
 
 // Playwright fixture options must be static, so they cannot read the resolved
 // `setupTimeout`. This is only a backstop: the fixture below races its own
@@ -57,7 +57,7 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
       const hooks = createTest(resolveNuxtOptions(nuxt, defaults))
       const { setupTimeout } = hooks.ctx.options
 
-      const timedOut = await waitWithTeardown(hooks.beforeAll(), {
+      const timedOut = await runWithTeardown(hooks.beforeAll, {
         timeout: setupTimeout,
         teardownTimeout: ABANDONED_SETUP_GRACE,
         teardown: hooks.afterAll,
@@ -91,9 +91,10 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
 })
 
 /**
- * Builds and starts a Nuxt server once to be shared across Playwright tests.
+ * Sets up a Nuxt app in global setup to be shared across Playwright tests.
+ * Call this once per process.
  *
- * @param options - options for setting up the test server.
+ * @param options - options for setting up the shared test app.
  * @returns teardown function
  * @example
  * ```ts
@@ -102,9 +103,7 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
  *
  * export default async () => {
  *   const teardown = await setupTestApp()
- *   return async () => {
- *     await teardown()
- *   }
+ *   return teardown
  * }
  * ```
  */

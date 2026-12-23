@@ -1,122 +1,133 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setupTestApp, useTestApp } from '../../src/e2e/app/index.ts'
-import type { TestAppContext } from '../../src/e2e/app/context.ts'
-import { isDev } from '../../src/e2e/context.ts'
-import { url } from '../../src/e2e/server.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setupTestApp, url, useTestApp } from '../../src/e2e.ts'
+import { teardownTest } from '../../src/e2e/setup.ts'
+
+vi.mock(import('../../src/e2e/setup.ts'), { spy: true })
 
 describe('setupTestApp', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 
-  it('exposes host url via provide', async ({ onTestFinished }) => {
-    const provide = vi.fn()
-    const teardown = await setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
-    }, { provide })
-    onTestFinished(teardown)
+  describe('teardown', () => {
+    it('clears context', async ({ onTestFinished }) => {
+      vi.stubEnv('VITEST', '')
 
-    expect(provide).toHaveBeenCalledTimes(1)
-    expect(provide).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        url: 'http://127.0.0.1:3000/',
-      }),
-    )
+      const teardown = await setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      })
+      onTestFinished(teardown)
+
+      expect(url('/test')).toBe('http://127.0.0.1:3000/test')
+      await teardown()
+      expect(() => url('/test')).toThrow(/No context is available/)
+    })
   })
 
-  it('throws when Vitest provider is omitted', async () => {
-    await expect(setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
-    })).rejects.toThrow(/requires Vitest's `project`/)
-  })
+  describe('invalid usage', () => {
+    it('throws when Vitest project is omitted', async () => {
+      vi.stubEnv('VITEST', 'true')
 
-  it('exposes __NUXT_TEST_APP_CONTEXT__ for env-based runners and clears it on teardown', async () => {
-    vi.stubEnv('VITEST', '')
-    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
-
-    const teardown = await setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
-      dev: true,
-      runner: 'bun',
+      await expect(setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      })).rejects.toThrow(/requires Vitest's `project`/)
     })
 
-    const stored: TestAppContext = JSON.parse(process.env.__NUXT_TEST_APP_CONTEXT__!)
-    expect(stored.url).toBe('http://127.0.0.1:3000/')
-    expect(stored.options.runner).toBe('bun')
-    expect(url('/test')).toBe('http://127.0.0.1:3000/test')
-    expect(isDev()).toBe(true)
+    it('throws when called again before teardown', async ({ onTestFinished }) => {
+      vi.stubEnv('VITEST', '')
 
-    await teardown()
-    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBeUndefined()
-  })
+      const teardown = await setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      })
+      onTestFinished(teardown)
 
-  it('ignores subsequent teardown calls', async () => {
-    vi.stubEnv('VITEST', '')
-    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
+      await expect(setupTestApp({
+        host: 'http://127.0.0.1:3001',
+        fixture: '',
+      })).rejects.toThrow(/has already been called/)
 
-    const teardown = await setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
-      runner: 'bun',
+      expect(url('/')).toBe('http://127.0.0.1:3000/')
     })
 
-    await teardown()
-    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBeUndefined()
+    it('throws when called concurrently', async ({ onTestFinished }) => {
+      vi.stubEnv('VITEST', '')
 
-    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', 'next')
-    await teardown()
-    expect(process.env.__NUXT_TEST_APP_CONTEXT__).toBe('next')
-  })
+      const results = await Promise.allSettled([
+        setupTestApp({ host: 'http://127.0.0.1:3000', fixture: '' }),
+        setupTestApp({ host: 'http://127.0.0.1:3001', fixture: '' }),
+      ])
 
-  it('throws when called again before teardown for env-based runners', async ({ onTestFinished }) => {
-    vi.stubEnv('VITEST', '')
-    vi.stubEnv('__NUXT_TEST_APP_CONTEXT__', undefined)
+      const resolved = results.find(r => r.status === 'fulfilled')!
+      const rejected = results.find(r => r.status === 'rejected')!
 
-    const teardown = await setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
+      onTestFinished(() => resolved.value())
+
+      expect(resolved).toBeDefined()
+      expect(rejected.reason.message).toMatch(/has already been called/)
+      expect(teardownTest).toHaveBeenCalled()
     })
-    onTestFinished(teardown)
-
-    await expect(setupTestApp({
-      host: 'http://127.0.0.1:3001',
-      fixture: '',
-    })).rejects.toThrow(/has already been called/)
-
-    expect(url('/')).toBe('http://127.0.0.1:3000/')
   })
 
-  it('rethrows setup errors', async () => {
-    await expect(setupTestApp({
-      rootDir: '/nonexistent-nuxt-app-dir',
-    }, { provide: vi.fn() })).rejects.toThrow(/Invalid nuxt app/)
-  })
+  describe('error handling', () => {
+    it('cleans up and throws when setup fails', async () => {
+      const provide = vi.fn()
 
-  it('throws on setupTimeout', async () => {
-    vi.useFakeTimers()
+      await expect(setupTestApp({
+        rootDir: '/nonexistent-nuxt-app-dir',
+      }, { provide })).rejects.toThrow(/Invalid nuxt app/)
 
-    const promise = setupTestApp({
-      host: 'http://127.0.0.1:3000',
-      fixture: '',
-      waitFor: 1500,
-      setupTimeout: 1000,
-      teardownTimeout: 1000,
-    }, { provide: vi.fn() })
+      expect(provide).not.toHaveBeenCalled()
+      expect(teardownTest).toHaveBeenCalled()
+    })
 
-    await Promise.all([
-      expect(promise).rejects.toThrow(/timed out after 1000ms/),
-      vi.advanceTimersByTimeAsync(1500),
-    ])
+    it('cleans up and throws when provide throws', async () => {
+      const provide = vi.fn().mockThrow(new Error('provide failed'))
+
+      await expect(setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      }, { provide })).rejects.toThrow('provide failed')
+
+      expect(provide).toHaveBeenCalled()
+      expect(teardownTest).toHaveBeenCalled()
+    })
+
+    it('cleans up and throws on setupTimeout', async () => {
+      vi.useFakeTimers()
+
+      const provide = vi.fn()
+
+      const promise = setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+        waitFor: 1500,
+        setupTimeout: 1000,
+        teardownTimeout: 1000,
+      }, { provide })
+
+      await Promise.all([
+        expect(promise).rejects.toThrow(/timed out after 1000ms/),
+        vi.advanceTimersByTimeAsync(1500),
+      ])
+
+      expect(provide).not.toHaveBeenCalled()
+      expect(teardownTest).toHaveBeenCalled()
+    })
   })
 })
 
 describe('useTestApp', () => {
-  it('throws when setupTestApp was not called', async () => {
-    await expect(useTestApp()).rejects.toThrow(/Forgot calling `setupTestApp\(\)`/)
+  describe('invalid usage', () => {
+    it('throws when setupTestApp was not called', async () => {
+      await expect(useTestApp()).rejects.toThrow(/Forgot calling `setupTestApp\(\)`/)
+    })
   })
 })

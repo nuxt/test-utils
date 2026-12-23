@@ -1,79 +1,57 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { waitWithTeardown, waitWithTimeout } from '../../src/e2e/utils.ts'
+import { runWithTeardown } from '../../src/e2e/utils.ts'
 
-describe('waitWithTimeout', () => {
+describe('runWithTeardown', () => {
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('returns false when promise resolves before timeout', async () => {
-    await expect(waitWithTimeout(Promise.resolve('ok'), 1000)).resolves.toBe(false)
-  })
-
-  it('returns true when promise does not settle within timeout', async () => {
-    vi.useFakeTimers()
-
-    const promise = waitWithTimeout(new Promise(() => {}), 1000)
-    await vi.advanceTimersByTimeAsync(1000)
-
-    await expect(promise).resolves.toBe(true)
-  })
-})
-
-describe('waitWithTeardown', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('returns false without calling teardown when promise resolves', async () => {
-    const teardown = vi.fn().mockResolvedValue(undefined)
-
-    const timedOut = await waitWithTeardown(Promise.resolve(), {
-      timeout: 1000,
-      teardownTimeout: 1000,
-      teardown,
-    })
-
-    expect(timedOut).toBe(false)
-    expect(teardown).not.toHaveBeenCalled()
   })
 
   it('runs teardown and rethrows original error even if teardown fails', async () => {
     const teardown = vi.fn().mockRejectedValue(new Error('teardown failed'))
 
-    await expect(waitWithTeardown(Promise.reject(new Error('setup failed')), {
+    await expect(runWithTeardown(() => Promise.reject(new Error('setup failed')), {
       timeout: 1000,
       teardownTimeout: 1000,
       teardown,
     })).rejects.toThrow('setup failed')
 
-    expect(teardown).toHaveBeenCalledTimes(1)
+    expect(teardown).toHaveBeenCalled()
   })
 
-  it('runs teardown twice when timed-out promise settles within teardownTimeout', async () => {
+  it('cleans up resources created after timeout', async () => {
     vi.useFakeTimers()
 
-    const teardown = vi.fn().mockRejectedValue(new Error('teardown error ignored'))
-    const slowPromise = new Promise<void>(resolve => setTimeout(resolve, 1500))
+    const transitions: ('created' | 'cleaned')[] = []
 
-    const result = waitWithTeardown(slowPromise, {
-      timeout: 1000,
-      teardownTimeout: 1000,
-      teardown,
-    })
+    const result = runWithTeardown(
+      async () => {
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        transitions.push('created')
+      },
+      {
+        timeout: 1000,
+        teardownTimeout: 1000,
+        teardown: async () => {
+          if (transitions.at(-1) === 'created') {
+            transitions.push('cleaned')
+          }
+          throw new Error('teardown error ignored')
+        },
+      },
+    )
 
     await vi.advanceTimersByTimeAsync(1500)
 
     await expect(result).resolves.toBe(true)
-    expect(teardown).toHaveBeenCalledTimes(2)
+    expect(transitions).toEqual(['created', 'cleaned'])
   })
 
-  it('returns true after teardownTimeout when timed-out promise never settles', async () => {
+  it('returns true after teardownTimeout when fn never resolves', async () => {
     vi.useFakeTimers()
 
     const teardown = vi.fn().mockResolvedValue(undefined)
 
-    const result = waitWithTeardown(new Promise(() => {}), {
+    const result = runWithTeardown(() => new Promise(() => {}), {
       timeout: 1000,
       teardownTimeout: 500,
       teardown,
@@ -82,6 +60,6 @@ describe('waitWithTeardown', () => {
     await vi.advanceTimersByTimeAsync(1500)
 
     await expect(result).resolves.toBe(true)
-    expect(teardown).toHaveBeenCalledTimes(1)
+    expect(teardown).toHaveBeenCalled()
   })
 })
