@@ -209,6 +209,8 @@ export const createMockPlugin = (ctx: MockPluginContext) => createUnplugin(() =>
               const pathOrName = componentName.value
               const component = ctx.components.find(
                 _ => _.pascalName === pathOrName || _.kebabName === pathOrName,
+              ) ?? ctx.components.find(
+                _ => `Lazy${_.pascalName}` === pathOrName || `lazy-${_.kebabName}` === pathOrName,
               )
               const path = component?.filePath || pathOrName
 

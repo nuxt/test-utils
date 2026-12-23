@@ -6,10 +6,6 @@ packages:
 overrides:
   '@cucumber/cucumber': 13.3.0
   '@nuxt/schema': 4.6.3
-  '@nuxt/kit-nightly>@nuxt/schema': npm:@nuxt/schema-nightly@5.0.0-2612090912-4703c24
-  '@nuxt/nitro-server-nightly>@nuxt/schema': npm:@nuxt/schema-nightly@5.0.0-2612090912-4703c24
-  '@nuxt/vite-builder-nightly>@nuxt/schema': npm:@nuxt/schema-nightly@5.0.0-2612090912-4703c24
-  nuxt-nightly>@nuxt/schema: npm:@nuxt/schema-nightly@5.0.0-2612090912-4703c24
   '@nuxt/test-utils': workspace:*
   '@types/node': 24.19.4
   rollup: 4.70.1
@@ -27,10 +23,10 @@ ignoreWorkspaceRootCheck: true
 minimumReleaseAgeExclude:
   - '@nuxt/*'
   - nuxt
-  - nuxt-nightly
   - vue
   - '@vue/*'
-  - unimport@7.0.1
+  - env-runner@0.3.13
+  - nitro@3.0.261221-rc
 
 allowBuilds:
   "@parcel/watcher": false

@@ -35,31 +35,46 @@ export function getVueWrapperPlugin(): Options {
 }
 
 function createPluginOptions() {
-  const options = {
-    _name: PLUGIN_NAME,
-    _instances: [] as WeakRef<VueWrapper>[],
-    get instances() {
-      const instances: VueWrapper[] = []
-      options._instances = options._instances.filter((ref) => {
-        const instance = ref.deref()
-        if (!instance) return false
-        instances.push(instance)
+  const refs = new Set<WeakRef<VueWrapper>>()
+  const instances = new WeakSet<VueWrapper>()
+  const finalizer = new FinalizationRegistry<WeakRef<VueWrapper>>((ref) => {
+    refs.delete(ref)
+  })
+
+  function addInstance(instance: VueWrapper) {
+    if (instances.has(instance)) return
+    instances.add(instance)
+    const ref = new WeakRef(instance)
+    refs.add(ref)
+    finalizer.register(instance, ref, ref)
+  }
+
+  function* enumerateInstances() {
+    for (const ref of refs) {
+      const instance = ref.deref()
+      if (!instance || !instance.exists()) {
+        refs.delete(ref)
+        finalizer.unregister(ref)
+        continue
+      }
+      yield instance
+    }
+  }
+
+  function hasComponent(name: string) {
+    for (const instance of enumerateInstances()) {
+      if (instance.findComponent({ name }).exists()) {
         return true
-      })
-      return instances
-    },
-    addInstance(instance: VueWrapper) {
-      if (options.instances.includes(instance)) return
-      options._instances.push(new WeakRef(instance))
-    },
+      }
+    }
+    return false
+  }
+
+  return {
+    _name: PLUGIN_NAME,
+    addInstance,
     hasNuxtPage() {
-      return options._hasComponent('NuxtPage')
-    },
-    _hasComponent(componentName: string) {
-      return options.instances.some(v =>
-        v.exists() && v.findComponent({ name: componentName }).exists(),
-      )
+      return hasComponent('NuxtPage')
     },
   }
-  return options
 }
