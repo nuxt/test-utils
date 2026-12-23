@@ -32,6 +32,10 @@ export {
   url,
 } from './e2e/server.ts'
 export type { StartServerOptions } from './e2e/server.ts'
-export * from './e2e/setup/index.ts'
+export {
+  createTest,
+  setup,
+  setupMaps,
+} from './e2e/setup/index.ts'
 export * from './e2e/run.ts'
 export * from './e2e/types.ts'

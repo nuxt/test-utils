@@ -125,9 +125,26 @@ describe('setupTestApp', () => {
 })
 
 describe('useTestApp', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   describe('invalid usage', () => {
     it('throws when setupTestApp was not called', async () => {
       await expect(useTestApp()).rejects.toThrow(/Forgot calling `setupTestApp\(\)`/)
+    })
+
+    it('throws when called without a supported test runner', async ({ onTestFinished }) => {
+      vi.stubEnv('VITEST', '')
+
+      const teardown = await setupTestApp({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      })
+      onTestFinished(teardown)
+
+      // e.g. Cucumber without specifying `runner`, or Playwright
+      await expect(useTestApp()).rejects.toThrow(/No supported test runner specified or detected/)
     })
   })
 })

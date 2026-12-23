@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTest, setTestContext } from '../../src/e2e.ts'
+import { createTest, setTestContext, setup } from '../../src/e2e.ts'
 import type { TestContext } from '../../src/e2e.ts'
 
 describe('createTest', () => {
@@ -60,6 +60,25 @@ describe('createTest', () => {
 
       // Verify via console.warn that late rejections are handled
       expect(warn).toHaveBeenCalledWith(expect.any(String), error)
+    })
+  })
+})
+
+describe('setup', () => {
+  afterEach(() => {
+    setTestContext(undefined)
+    vi.unstubAllEnvs()
+  })
+
+  describe('invalid usage', () => {
+    it('throws when called without a supported test runner', async () => {
+      vi.stubEnv('VITEST', '')
+
+      // e.g. Cucumber without specifying `runner`
+      await expect(setup({
+        host: 'http://127.0.0.1:3000',
+        fixture: '',
+      })).rejects.toThrow(/No supported test runner specified or detected/)
     })
   })
 })

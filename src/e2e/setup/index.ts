@@ -50,12 +50,18 @@ export function createTest(options: Partial<TestOptions>): TestHooks {
   }
 }
 
+export function setupTestRunner(hooks: TestHooks) {
+  const setupFn = setupMaps[hooks.ctx.options.runner]
+  if (!setupFn) {
+    throw new Error(`No supported test runner specified or detected (supported: ${Object.keys(setupMaps).join(', ')})`)
+  }
+  return setupFn(hooks)
+}
+
 export async function setup(options: Partial<TestOptions> = {}) {
   warnIfVitestNuxtEnv()
 
   const hooks = createTest(options)
 
-  const setupFn = setupMaps[hooks.ctx.options.runner]
-
-  await setupFn(hooks)
+  await setupTestRunner(hooks)
 }

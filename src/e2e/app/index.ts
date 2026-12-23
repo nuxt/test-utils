@@ -6,7 +6,7 @@ import type { isDev } from '../context.ts'
 import { createFetchForContext, fetchForContext, urlForContext } from '../server.ts'
 import type { $fetch, fetch, url } from '../server.ts'
 import { setupClient, setupServer, teardownTest } from '../setup.ts'
-import { setupMaps } from '../setup/index.ts'
+import { setupTestRunner } from '../setup/index.ts'
 import { runWithTeardown, warnIfVitestNuxtEnv } from '../utils.ts'
 import type { TestOptions } from '../types.ts'
 import {
@@ -112,7 +112,7 @@ export async function useTestApp(options: UseTestAppOptions = {}): Promise<TestA
 
   const ctx = initTestContext(mergeTestAppOptions(options, appContext))
 
-  await setupMaps[ctx.options.runner]({
+  await setupTestRunner({
     beforeAll: async () => {
       setTestContext(ctx)
       await setupClient(ctx)
