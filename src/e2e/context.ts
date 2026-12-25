@@ -2,12 +2,17 @@ import { resolve } from 'node:path'
 import { defu } from 'defu'
 import { withTrailingSlash } from 'ufo'
 import type { DateString } from 'compatx'
-import { isBun, isWindows } from 'std-env'
-import type { TestContext, TestOptions } from './types.ts'
+import { isWindows } from 'std-env'
+import { detectTestRunner } from './utils.ts'
+import type {
+  TestContext,
+  TestOptions,
+} from './types.ts'
+import { getTestAppContext } from './app/context.ts'
 
 let currentContext: TestContext | undefined
 
-export function createTestContext(options: Partial<TestOptions>): TestContext {
+export function initTestContext(options: Partial<TestOptions>): TestContext {
   const _options: Partial<TestOptions> = defu(options, {
     testDir: resolve(process.cwd(), 'test'),
     fixture: 'fixture',
@@ -44,27 +49,23 @@ export function createTestContext(options: Partial<TestOptions>): TestContext {
     _options.server = false
   }
 
-  if (process.env.VITEST === 'true') {
-    _options.runner ||= 'vitest'
-  }
-  else if (process.env.JEST_WORKER_ID) {
-    _options.runner ||= 'jest'
-  }
-  else if (isBun) {
-    _options.runner ||= 'bun'
-  }
+  _options.runner ||= detectTestRunner()
 
-  return setTestContext({
+  return {
     options: _options as TestOptions,
     url: withTrailingSlash(_options.host),
     serverLogs: [],
-  })
+  }
+}
+
+export function createTestContext(options: Partial<TestOptions>): TestContext {
+  return setTestContext(initTestContext(options))
 }
 
 export function useTestContext(): TestContext {
   recoverContextFromEnv()
   if (!currentContext) {
-    throw new Error('No context is available. (Forgot calling setup or createContext?)')
+    throw new Error('No context is available. (Forgot calling setup, useTestApp or createTestContext?)')
   }
   return currentContext
 }
@@ -76,18 +77,33 @@ export function setTestContext(context?: TestContext): TestContext | undefined {
   return currentContext
 }
 
+export function getContext() {
+  const ctx = currentContext ?? getTestAppContext() ?? getContextFromEnv()
+  if (!ctx) {
+    throw new Error('No context is available. (Forgot calling setup, useTestApp or createTestContext?)')
+  }
+  return ctx
+}
+
 export function isDev() {
-  const ctx = useTestContext()
-  return ctx.options.dev
+  return getContext().options.dev ?? false
 }
 
 export function recoverContextFromEnv() {
-  if (!currentContext && process.env.NUXT_TEST_CONTEXT) {
-    setTestContext(JSON.parse(process.env.NUXT_TEST_CONTEXT || '{}'))
+  if (!currentContext) {
+    const ctx = getContextFromEnv()
+    if (ctx) {
+      setTestContext(ctx)
+    }
   }
 }
 
 export function exposeContextToEnv() {
   const { options, browser, url } = currentContext!
   process.env.NUXT_TEST_CONTEXT = JSON.stringify({ options, browser, url })
+}
+
+function getContextFromEnv(): TestContext | undefined {
+  const raw = process.env.NUXT_TEST_CONTEXT
+  return raw ? JSON.parse(raw) : undefined
 }

@@ -22,7 +22,7 @@ export interface TestOptions {
   nuxtConfig: NuxtConfig
   /**
    * Whether to run a separate build step.
-   * @default true // (`false` if `browser` or `server` is disabled, or if a `host` is provided)
+   * @default true // (`false` if both `browser` and `server` are disabled, or if a `host` is provided)
    */
   build: boolean
   dev: boolean

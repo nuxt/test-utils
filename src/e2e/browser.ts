@@ -1,10 +1,11 @@
 import type { Browser, BrowserContextOptions, Page, Response } from 'playwright-core'
 import { useTestContext } from './context.ts'
-import { url } from './server.ts'
+import { urlForContext } from './server.ts'
+import type { TestContext } from './types.ts'
 
-export async function createBrowser() {
-  const ctx = useTestContext()
+const browserPromises = new WeakMap<TestContext, Promise<Browser>>()
 
+async function launchBrowser(ctx: TestContext): Promise<Browser> {
   let playwright: typeof import('playwright-core')
   try {
     playwright = await import(/* vite-ignore */ 'playwright-core')
@@ -22,15 +23,34 @@ export async function createBrowser() {
     throw new Error(`Invalid browser '${type}'`)
   }
 
-  ctx.browser = await playwright[type].launch(launch)
+  const browser = await playwright[type].launch(launch)
+  if (ctx.disposed) {
+    await browser.close().catch(() => {})
+  }
+  return browser
+}
+
+export async function createBrowserForContext(ctx: TestContext) {
+  const promise = browserPromises.get(ctx) || launchBrowser(ctx).finally(() => {
+    browserPromises.delete(ctx)
+  })
+  browserPromises.set(ctx, promise)
+  ctx.browser = await promise
+}
+
+export async function createBrowser() {
+  return createBrowserForContext(useTestContext())
+}
+
+export async function getBrowserForContext(ctx: TestContext): Promise<Browser> {
+  if (!ctx.browser) {
+    await createBrowserForContext(ctx)
+  }
+  return ctx.browser!
 }
 
 export async function getBrowser(): Promise<Browser> {
-  const ctx = useTestContext()
-  if (!ctx.browser) {
-    await createBrowser()
-  }
-  return ctx.browser!
+  return getBrowserForContext(useTestContext())
 }
 
 type _GotoOptions = NonNullable<Parameters<Page['goto']>[1]>
@@ -42,8 +62,8 @@ export interface NuxtPage extends Omit<Page, 'goto'> {
   goto: (url: string, options?: GotoOptions) => Promise<Response | null>
 }
 
-export async function createPage(path?: string, options?: BrowserContextOptions): Promise<NuxtPage> {
-  const browser = await getBrowser()
+export async function createPageForContext(ctx: TestContext, path?: string, options?: BrowserContextOptions): Promise<NuxtPage> {
+  const browser = await getBrowserForContext(ctx)
   const page = await browser.newPage(options) as unknown as NuxtPage
 
   const _goto = page.goto.bind(page)
@@ -58,10 +78,14 @@ export async function createPage(path?: string, options?: BrowserContextOptions)
   }
 
   if (path) {
-    await page.goto(url(path), options?.javaScriptEnabled === false ? {} : { waitUntil: 'hydration' })
+    await page.goto(urlForContext(ctx, path), options?.javaScriptEnabled === false ? {} : { waitUntil: 'hydration' })
   }
 
   return page
+}
+
+export async function createPage(path?: string, options?: BrowserContextOptions): Promise<NuxtPage> {
+  return createPageForContext(useTestContext(), path, options)
 }
 
 export async function waitForHydration(page: Page, url: string, waitUntil?: GotoOptions['waitUntil']): Promise<void> {

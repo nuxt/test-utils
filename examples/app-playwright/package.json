@@ -8,7 +8,10 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "test": "playwright test"
+    "test": "pnpm run test:e2e && pnpm run test:app:build && pnpm run test:app:dev",
+    "test:e2e": "playwright test",
+    "test:app:build": "playwright test --config playwright.app.config.ts",
+    "test:app:dev": "NUXT_TEST_DEV=true playwright test --config playwright.app.config.ts"
   },
   "dependencies": {
     "nuxt": "^4.7.1"
