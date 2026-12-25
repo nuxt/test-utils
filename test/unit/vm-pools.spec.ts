@@ -38,6 +38,12 @@ describe.each([
     expect(result.stderr).toContain(`#### ${source} error ####`)
   }, TEST_TIMEOUT)
 
+  it.runIf(domEnvironment === 'jsdom')('should support jsdom options', async () => {
+    const result = await runVitest('jsdom-options')
+
+    expect.assert(result.exitCode === 0, result.stderr)
+  }, TEST_TIMEOUT)
+
   // happy-dom doesn't dispatch `error` events when vitest reports the errors
   it.runIf(domEnvironment === 'jsdom')('should not report errors handled by a test', async () => {
     const result = await runVitest('handled-error')

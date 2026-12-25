@@ -9,7 +9,7 @@ import { getPackageInfo } from '../../utils.ts'
 import { setupWindow } from '../../runtime/shared/environment.ts'
 import type { NuxtBuiltinEnvironment, NuxtWindow } from './types.ts'
 import happyDom from './env/happy-dom.ts'
-import jsdom from './env/jsdom.ts'
+import jsdom, { resolveJsdomOptions } from './env/jsdom.ts'
 import { populateNodeGlobals } from './env/shared.ts'
 
 const environmentMap = {
@@ -91,7 +91,16 @@ async function createWindow(
   const options = defu(environmentOptions, { happyDom: { url }, jsdom: { url } })
   const name: NuxtBuiltinEnvironment = environmentOptions.nuxt?.domEnvironment === 'jsdom' ? 'jsdom' : 'happy-dom'
 
-  const vm = await vmEnvironments?.[name].setupVM!({ ...options, happyDOM: options.happyDom })
+  const vm = await vmEnvironments?.[name].setupVM!({
+    happyDOM: options.happyDom,
+    jsdom: name === 'jsdom' && {
+      ...options.jsdom,
+      ...await resolveJsdomOptions(options.jsdom, console),
+      // already resolved, vitest 4 doesn't support them with newer jsdom versions
+      console: undefined,
+      userAgent: undefined,
+    },
+  })
   const vmWindow = vm?.getVmContext() as NuxtWindow | undefined
   const result = await environmentMap[name](global, options, vmWindow)
   if (vmWindow) {

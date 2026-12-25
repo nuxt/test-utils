@@ -5,9 +5,7 @@ import type { EnvironmentNuxt, NuxtWindow } from '../types.ts'
 import { createCompatRequest } from './shared.ts'
 
 export default <EnvironmentNuxt> async function (global, { jsdom = {} }, vmWindow) {
-  const { CookieJar, JSDOM, ResourceLoader, VirtualConsole } = await import('jsdom') as typeof import('jsdom') & {
-    ResourceLoader?: { new(...args: unknown[]): ConstructorOptions['resources'] }
-  }
+  const { CookieJar, JSDOM } = await import('jsdom')
   const jsdomOptions = defu(jsdom, {
     html: '<!DOCTYPE html>',
     url: 'http://localhost:3000',
@@ -19,24 +17,9 @@ export default <EnvironmentNuxt> async function (global, { jsdom = {} }, vmWindo
     cookieJar: false,
   } satisfies EnvironmentOptions['jsdom']) as EnvironmentOptions['jsdom'] & { contentType: SupportedContentTypes }
 
-  const virtualConsole = jsdomOptions.console && global.console
-    ? new VirtualConsole()
-    : undefined
-
   const window = (vmWindow ?? new JSDOM(jsdomOptions.html, {
     ...jsdomOptions,
-    resources: jsdomOptions.resources ?? (jsdomOptions.userAgent
-      // `ResourceLoader` usage can be removed when dropping support for jsdom v27.x
-      ? ResourceLoader
-        ? new ResourceLoader({ userAgent: jsdomOptions.userAgent })
-        : { userAgent: jsdomOptions.userAgent }
-      : undefined),
-    virtualConsole: virtualConsole
-      ? 'sendTo' in virtualConsole
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ? (virtualConsole.sendTo as any)(global.console)
-        : virtualConsole.forwardTo(global.console)
-      : undefined,
+    ...await resolveJsdomOptions(jsdomOptions, global.console),
     cookieJar: jsdomOptions.cookieJar ? new CookieJar() : undefined,
   }).window) as DOMWindow & NuxtWindow
 
@@ -67,6 +50,33 @@ export default <EnvironmentNuxt> async function (global, { jsdom = {} }, vmWindo
     teardown() {
       window.close()
     },
+  }
+}
+
+/**
+ * Resolve the options which depend on the jsdom version.
+ */
+export async function resolveJsdomOptions(options: EnvironmentOptions['jsdom'] = {}, console?: Console) {
+  const { ResourceLoader, VirtualConsole } = await import('jsdom') as typeof import('jsdom') & {
+    ResourceLoader?: { new(...args: unknown[]): ConstructorOptions['resources'] }
+  }
+  const virtualConsole = options.console && console
+    ? new VirtualConsole()
+    : undefined
+
+  return {
+    resources: options.resources ?? (options.userAgent
+      // `ResourceLoader` usage can be removed when dropping support for jsdom v27.x
+      ? ResourceLoader
+        ? new ResourceLoader({ userAgent: options.userAgent })
+        : { userAgent: options.userAgent }
+      : undefined),
+    virtualConsole: virtualConsole
+      ? 'sendTo' in virtualConsole
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ? (virtualConsole.sendTo as any)(console)
+        : virtualConsole.forwardTo(console!)
+      : undefined,
   }
 }
 

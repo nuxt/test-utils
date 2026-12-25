@@ -5,6 +5,7 @@ export default defineVitestConfig({
     environment: 'nuxt',
     setupFiles: './setup.ts',
     environmentOptions: {
+      jsdom: { console: true, userAgent: 'test-agent' },
       nuxt: {
         domEnvironment: process.env.VITEST_DOM_ENV as 'happy-dom' | 'jsdom',
         mock: {
