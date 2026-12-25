@@ -1,0 +1,18 @@
+overrides:
+  '@nuxt/test-utils': link:../..
+  vue: 3.6.0-rc.19
+  '@vue/compiler-dom': 3.6.0-rc.19
+  '@vue/compiler-sfc': 3.6.0-rc.19
+  '@vue/shared': 3.6.0-rc.19
+
+minimumReleaseAgeExclude:
+  - '@nuxt/*'
+  - nuxt
+  - vue
+  - '@vue/*'
+
+allowBuilds:
+  "@parcel/watcher": false
+  esbuild: false
+  oxc-resolver: false
+  unrs-resolver: false
