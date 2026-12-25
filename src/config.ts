@@ -124,6 +124,7 @@ function nitroTeardownPlugin(nitro: { current?: NitroLike }): Plugin {
 const excludedPlugins = [
   'nuxt:import-protection',
   'nuxt:import-conditions',
+  'nuxt:nuxt-link-client',
   'nuxt:devtools:rpc',
   'nuxt:devtools:config-retriever',
   'vite-plugin-checker',
