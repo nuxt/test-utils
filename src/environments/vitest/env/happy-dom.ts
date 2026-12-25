@@ -1,9 +1,9 @@
 import type { EnvironmentNuxt, NuxtWindow } from '../types.ts'
 import { createCompatRequest } from './shared.ts'
 
-export default <EnvironmentNuxt> async function (global, { happyDom = {} }) {
+export default <EnvironmentNuxt> async function (global, { happyDom = {} }, vmWindow) {
   const { Window, GlobalWindow, PropertySymbol } = await import('happy-dom')
-  const window = new (GlobalWindow || Window)(happyDom) as InstanceType<typeof GlobalWindow> & NuxtWindow
+  const window = (vmWindow ?? new (GlobalWindow || Window)(happyDom)) as InstanceType<typeof GlobalWindow> & NuxtWindow
   const win = window as unknown as typeof globalThis
 
   const { Headers: NativeHeaders } = globalThis
@@ -63,6 +63,19 @@ export default <EnvironmentNuxt> async function (global, { happyDom = {} }) {
       }
       return new HappyDomRequest(this.url, { method, headers, body }).formData()
     }
+  }
+
+  if (vmWindow) {
+    // Test files share the global object with happy-dom, so keep the original classes for its XMLHttpRequest
+    const { AbortController, AbortSignal, Request, Response, XMLHttpRequest } = win
+    const originals = new Map<PropertyKey, unknown>(Object.entries({ AbortController, AbortSignal, Request, Response }))
+    const originalWindow = new Proxy(win, {
+      get: (target, key) => originals.get(key) ?? Reflect.get(target, key),
+    })
+    for (const { prototype } of [AbortController, Request, Response, XMLHttpRequest]) {
+      Reflect.set(prototype, PropertySymbol.window, originalWindow)
+    }
+    win.Request = CompatRequest
   }
 
   return {

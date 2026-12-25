@@ -4,7 +4,7 @@ import type { EnvironmentOptions } from 'vitest/node'
 import type { EnvironmentNuxt, NuxtWindow } from '../types.ts'
 import { createCompatRequest } from './shared.ts'
 
-export default <EnvironmentNuxt> async function (global, { jsdom = {} }) {
+export default <EnvironmentNuxt> async function (global, { jsdom = {} }, vmWindow) {
   const { CookieJar, JSDOM, ResourceLoader, VirtualConsole } = await import('jsdom') as typeof import('jsdom') & {
     ResourceLoader?: { new(...args: unknown[]): ConstructorOptions['resources'] }
   }
@@ -23,7 +23,7 @@ export default <EnvironmentNuxt> async function (global, { jsdom = {} }) {
     ? new VirtualConsole()
     : undefined
 
-  const window = new JSDOM(jsdomOptions.html, {
+  const window = (vmWindow ?? new JSDOM(jsdomOptions.html, {
     ...jsdomOptions,
     resources: jsdomOptions.resources ?? (jsdomOptions.userAgent
       // `ResourceLoader` usage can be removed when dropping support for jsdom v27.x
@@ -38,7 +38,7 @@ export default <EnvironmentNuxt> async function (global, { jsdom = {} }) {
         : virtualConsole.forwardTo(global.console)
       : undefined,
     cookieJar: jsdomOptions.cookieJar ? new CookieJar() : undefined,
-  }).window as DOMWindow & NuxtWindow
+  }).window) as DOMWindow & NuxtWindow
 
   // Vue-router relies on scrollTo being available if run in a browser.
   // The scrollTo implementation from JSDOM throws a "Not Implemented" error
