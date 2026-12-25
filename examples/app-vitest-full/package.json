@@ -13,7 +13,8 @@
     "test:types": "nuxt prepare && vue-tsc --noEmit",
     "test:jsdom": "VITEST_DOM_ENV=jsdom pnpm test:unit --run",
     "test:happy-dom": "VITEST_DOM_ENV=happy-dom pnpm test:unit --run",
-    "test": "pnpm test:happy-dom && pnpm test:jsdom && pnpm test:dev && pnpm test:types"
+    "test:vm": "VITEST_POOL=vmThreads pnpm test:happy-dom && VITEST_POOL=vmThreads pnpm test:jsdom",
+    "test": "pnpm test:happy-dom && pnpm test:jsdom && pnpm test:vm && pnpm test:dev && pnpm test:types"
   },
   "devDependencies": {
     "@nuxt/test-utils": "latest",

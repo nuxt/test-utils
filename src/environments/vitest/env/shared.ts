@@ -1,3 +1,40 @@
+import { runInContext } from 'node:vm'
+
+/**
+ * Node.js globals to use even if the window has its own, same as in the other pools.
+ */
+const NODE_GLOBALS = [
+  'AbortController',
+  'AbortSignal',
+  'MessagePort',
+  'Response',
+  'TextDecoder',
+  'TextEncoder',
+  'TransformStream',
+  'WritableStream',
+  'crypto',
+  'fetch',
+  'performance',
+]
+
+/**
+ * In the `vmThreads` and `vmForks` pools the window is the global object of test files,
+ * so Node.js globals have to be added to it.
+ */
+export function populateNodeGlobals(window: object) {
+  const existing = new Set<string>(runInContext('Object.getOwnPropertyNames(globalThis)', window))
+  const missing = Object.getOwnPropertyNames(globalThis).filter(name => !existing.has(name))
+
+  for (const name of [...NODE_GLOBALS, ...missing]) {
+    Object.defineProperty(window, name, {
+      value: Reflect.get(globalThis, name),
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    })
+  }
+}
+
 export function createCompatRequest(
   {
     window,

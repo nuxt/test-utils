@@ -14,6 +14,7 @@ import { resolveModulePath } from 'exsolve'
 import { applyEnv, deepCopy, loadKit, resolveH3Package } from './utils.ts'
 import { NuxtVitestEnvironmentOptionsPlugin } from './module/plugins/options.ts'
 import { NuxtVitestCacheKeyPlugin } from './module/plugins/cache-key.ts'
+import { NuxtVitestVMPoolsPlugin } from './module/plugins/vm-pools.ts'
 
 interface GetVitestConfigOptions {
   nuxt: Nuxt
@@ -255,6 +256,7 @@ export async function getVitestConfigFromNuxt(
         },
         ...options.nitro ? [nitroTeardownPlugin(options.nitro)] : [],
         NuxtVitestCacheKeyPlugin(options.nuxt, _overrides),
+        NuxtVitestVMPoolsPlugin((await findPath(resolver.resolve('./runtime/vm-entry')))!),
         {
           name: 'nuxt:test-utils:browser-conditions',
           enforce: 'pre',
