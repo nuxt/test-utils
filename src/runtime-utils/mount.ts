@@ -64,7 +64,7 @@ export async function mountSuspended<T>(
 
   const clonedComponent = wrapper.findComponent({ name: clonedComponentName })
 
-  return wrappedMountedWrapper(wrapper, clonedComponent)
+  return wrappedMountedWrapper<T>(wrapper, clonedComponent)
 }
 
 function isVaporComponent(component: unknown): boolean {
