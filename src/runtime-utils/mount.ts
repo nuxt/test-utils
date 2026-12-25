@@ -53,7 +53,7 @@ export async function mountSuspended<T>(
 
   const clonedComponent = wrapper.findComponent({ name: clonedComponentName })
 
-  return wrappedMountedWrapper(wrapper, clonedComponent)
+  return wrappedMountedWrapper<T>(wrapper, clonedComponent)
 }
 
 function wrappedMountedWrapper<T>(wrapper: WrapperResult<T>, component: VueWrapper) {
