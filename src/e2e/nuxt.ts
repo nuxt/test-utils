@@ -75,7 +75,7 @@ export async function loadFixtureForContext(ctx: TestContext) {
       ctx.teardown.push(() => fsp.rm(buildDir, { recursive: true, force: true }))
     }
   }
-  else if (ctx.options.dev) {
+  else if (ctx.options.dev && ctx.options.server) {
     const buildDir = resolve(ctx.options.rootDir, ctx.options.nuxtConfig.buildDir!)
     const buildDirExists = existsSync(buildDir)
     if (!buildDirExists) {

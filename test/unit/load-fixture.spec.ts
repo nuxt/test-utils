@@ -113,5 +113,17 @@ describe('loadFixture', () => {
       expect(existsSync(buildDir)).toBe(true)
       expect(existsSync(existsFile)).toBe(true)
     })
+
+    it('does not register teardown when server is disabled', async () => {
+      const ctx = createTestContext({
+        rootDir: fixtureRootDir,
+        dev: true,
+        host: 'http://localhost:3000',
+      })
+
+      await loadFixture()
+
+      expect(ctx.teardown).toBeUndefined()
+    })
   })
 })
