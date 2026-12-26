@@ -127,6 +127,7 @@ const excludedPlugins = [
   'nuxt:nuxt-link-client',
   'nuxt:devtools:rpc',
   'nuxt:devtools:config-retriever',
+  'nuxt:head:app-component-head',
   'vite-plugin-checker',
   'vite-plugin-inspect',
   'vite-plugin-vue-tracer',
