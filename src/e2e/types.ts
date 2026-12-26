@@ -10,6 +10,7 @@ export interface TestOptions {
   fixture: string
   /**
    * Name of the configuration file.
+   * Only used when `build` is `true` (not passed to the dev server).
    * @default 'nuxt.config'
    */
   configFile: string
@@ -25,6 +26,10 @@ export interface TestOptions {
    * @default true // (`false` if both `browser` and `server` are disabled, or if a `host` is provided)
    */
   build: boolean
+  /**
+   * Whether to run Nuxt in dev mode.
+   * @default false // (`true` if `NUXT_TEST_DEV` is `'true'`)
+   */
   dev: boolean
   /**
    * The amount of time (in milliseconds) to allow for `setupTest` to complete its work (which could include building or generating files for a Nuxt application, depending on the options that are passed).
@@ -96,6 +101,10 @@ export interface TestOptions {
 
 export interface TestContext {
   options: TestOptions
+  /**
+   * The Nuxt instance loaded during setup.
+   * Only populated when `options.build` is `true`.
+   */
   nuxt?: Nuxt
   browser?: Browser
   url?: string
