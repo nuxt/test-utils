@@ -51,7 +51,7 @@ export async function startServerForContext(ctx: TestContext, options: StartServ
     serverLogsCollected.delete(ctx)
     const startedAt = Date.now()
     if (ctx.options.dev) {
-      const rootDir = ctx.nuxt!.options.rootDir
+      const rootDir = resolve(ctx.nuxt?.options.rootDir ?? ctx.options.rootDir)
       ctx.serverProcess = x('node', [resolve(distDir, 'e2e/dev-server.mjs'), resolveNuxtCli(rootDir)], {
         throwOnError: true,
         nodeOptions: {
@@ -203,7 +203,7 @@ function isPortInUseError(error: unknown, ctx: TestContext): boolean {
 
 async function waitForServer({ host, port, startedAt }: WaitForServerOptions, ctx: TestContext) {
   const dev = ctx.options.dev
-  const baseURL = ctx.nuxt?.options.app.baseURL ?? '/'
+  const baseURL = ctx.nuxt?.options.app.baseURL ?? ctx.options.nuxtConfig?.app?.baseURL ?? '/'
   const deadline = Date.now() + ctx.options.serverStartTimeout
 
   // Brief opportunistic port wait; the fetch loop below owns the real readiness budget.
