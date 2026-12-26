@@ -7,6 +7,8 @@ export async function setupNuxt() {
   // We must manually call `page:finish` to sync route after navigation
   // as there is no `<NuxtPage>` instantiated by default.
   const nuxtApp = useNuxtApp()
+  // initialize app.head
+  await import('#app/composables/head').then(r => r.injectHead(nuxtApp))
   function sync() {
     return nuxtApp._route.sync
       ? nuxtApp._route.sync()

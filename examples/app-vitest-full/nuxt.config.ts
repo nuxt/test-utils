@@ -11,6 +11,14 @@ export default defineNuxtConfig({
     ],
   },
   devtools: { enabled: true },
+  app: {
+    head: {
+      title: 'Nuxt test app',
+      meta: [
+        { name: 'description', content: 'Example Nuxt app for Vitest' },
+      ],
+    },
+  },
   runtimeConfig: {
     public: {
       hello: 'world',
