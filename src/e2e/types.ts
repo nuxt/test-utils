@@ -10,6 +10,7 @@ export interface TestOptions {
   fixture: string
   /**
    * Name of the configuration file.
+   * Only used when `build` is `true` (not passed to the dev server).
    * @default 'nuxt.config'
    */
   configFile: string
