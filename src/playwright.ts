@@ -1,9 +1,10 @@
 import defu from 'defu'
 import { test as base } from '@playwright/test'
-import type { Page, Response } from 'playwright-core'
+import type { Response } from 'playwright-core'
 import type { GotoOptions, SetupTestAppOptions, TestOptions as SetupOptions, TestHooks } from './e2e.ts'
 import { createTest, setupTestApp as _setupTestApp, url, waitForHydration } from './e2e.ts'
 import { getTestAppContext } from './e2e/app/context.ts'
+import { resolveGotoOptions } from './e2e/browser.ts'
 import { runWithTeardown } from './e2e/utils.ts'
 
 // Playwright fixture options must be static, so they cannot read the resolved
@@ -80,10 +81,7 @@ export const test = base.extend<TestOptions, WorkerOptions & ConfigOptions>({
   goto: async ({ page }, use) => {
     await use(async (url, options) => {
       const waitUntil = options?.waitUntil
-      if (waitUntil && ['hydration', 'route'].includes(waitUntil)) {
-        delete options.waitUntil
-      }
-      const response = await page.goto(url, options as Parameters<Page['goto']>[1])
+      const response = await page.goto(url, resolveGotoOptions(options))
       await waitForHydration(page, url, waitUntil)
       return response
     })

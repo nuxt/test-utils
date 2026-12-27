@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { createPage, setup } from '@nuxt/test-utils/e2e'
+import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { describe, expect, it } from 'vitest'
 import { isWindows } from 'std-env'
 
@@ -14,6 +14,17 @@ describe('browser', () => {
     const page = await createPage('/')
     const text = await page.getByRole('heading', { name: 'Get started' }).textContent()
     expect(text).toContain('Get started')
+    await page.close()
+  })
+
+  it('navigates with waitUntil route', { timeout: 20000 }, async () => {
+    const page = await createPage()
+    const gotoOptions = { waitUntil: 'route' as const }
+
+    await page.goto(url('/'), gotoOptions)
+    await page.goto('/?tab=1', gotoOptions)
+
+    expect(page.url()).toBe(url('/?tab=1'))
     await page.close()
   })
 })

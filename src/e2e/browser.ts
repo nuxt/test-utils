@@ -1,4 +1,5 @@
 import type { Browser, BrowserContextOptions, Page, Response } from 'playwright-core'
+import { parseURL, withLeadingSlash } from 'ufo'
 import { useTestContext } from './context.ts'
 import { urlForContext } from './server.ts'
 import type { TestContext } from './types.ts'
@@ -62,23 +63,40 @@ export interface NuxtPage extends Omit<Page, 'goto'> {
   goto: (url: string, options?: GotoOptions) => Promise<Response | null>
 }
 
+export function resolveGotoOptions(options?: GotoOptions): Parameters<Page['goto']>[1] {
+  if (!options) {
+    return undefined
+  }
+  const { waitUntil, ...rest } = options
+  if (waitUntil === 'hydration' || waitUntil === 'route') {
+    return rest
+  }
+  return options as Parameters<Page['goto']>[1]
+}
+
 export async function createPageForContext(ctx: TestContext, path?: string, options?: BrowserContextOptions): Promise<NuxtPage> {
   const browser = await getBrowserForContext(ctx)
-  const page = await browser.newPage(options) as unknown as NuxtPage
+  const page = await browser.newPage({
+    baseURL: ctx.url && parseURL(ctx.url).protocol ? ctx.url : undefined,
+    ...options,
+  }) as unknown as NuxtPage
 
   const _goto = page.goto.bind(page)
   page.goto = async (url, options): Promise<Response | null> => {
     const waitUntil = options?.waitUntil
-    if (waitUntil && ['hydration', 'route'].includes(waitUntil)) {
-      delete options.waitUntil
-    }
-    const res = await _goto(url, options as Parameters<Page['goto']>[1])
+    const res = await _goto(url, resolveGotoOptions(options))
     await waitForHydration(page, url, waitUntil)
     return res
   }
 
   if (path) {
-    await page.goto(urlForContext(ctx, path), options?.javaScriptEnabled === false ? {} : { waitUntil: 'hydration' })
+    try {
+      await page.goto(urlForContext(ctx, path), options?.javaScriptEnabled === false ? {} : { waitUntil: 'hydration' })
+    }
+    catch (error) {
+      await page.close().catch(() => {})
+      throw error
+    }
   }
 
   return page
@@ -93,6 +111,18 @@ export async function waitForHydration(page: Page, url: string, waitUntil?: Goto
     await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false)
   }
   else if (waitUntil === 'route') {
-    await page.waitForFunction(route => window.useNuxtApp?.()._route.fullPath === route, url)
+    const { pathname, search, hash } = parseURL(url)
+    const path = withLeadingSlash(pathname || '/')
+    await page.waitForFunction(({ path, search, hash }) => {
+      const nuxtApp = window.useNuxtApp?.()
+      if (!nuxtApp) return false
+
+      const base = nuxtApp.$config?.app?.baseURL?.replace(/\/+$/, '')
+      if (base && (path === base || path.startsWith(`${base}/`))) {
+        path = path.slice(base.length) || '/'
+      }
+
+      return nuxtApp._route?.fullPath === `${path}${search}${hash}`
+    }, { path, search, hash })
   }
 }
