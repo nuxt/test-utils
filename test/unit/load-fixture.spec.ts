@@ -69,4 +69,61 @@ describe('loadFixture', () => {
 
     expect(existsSync(buildDir)).toBe(false)
   }, 30_000)
+
+  describe('dev mode with build: false', () => {
+    it('removes the generated buildDir on teardown', async ({ onTestFinished }) => {
+      const ctx = createTestContext({
+        rootDir: fixtureRootDir,
+        dev: true,
+        build: false,
+      })
+      onTestFinished(() => teardownTestContext(ctx))
+
+      await loadFixture()
+      const buildDir = ctx.options.nuxtConfig.buildDir!
+      expect(ctx.nuxt).toBeUndefined()
+      expect(existsSync(buildDir)).toBe(false)
+
+      mkdirSync(buildDir, { recursive: true })
+      tempDirs.push(buildDir)
+
+      await teardownTestContext(ctx)
+
+      expect(existsSync(buildDir)).toBe(false)
+    })
+
+    it('does not delete an existing buildDir', async ({ onTestFinished }) => {
+      const buildDir = createBuildDir('existing-dev-')
+      const existsFile = join(buildDir, 'keep.txt')
+      writeFileSync(existsFile, 'keep-me')
+
+      const ctx = createTestContext({
+        rootDir: fixtureRootDir,
+        dev: true,
+        build: false,
+        buildDir,
+      })
+      onTestFinished(() => teardownTestContext(ctx))
+
+      await loadFixture()
+      expect(ctx.nuxt).toBeUndefined()
+
+      await teardownTestContext(ctx)
+
+      expect(existsSync(buildDir)).toBe(true)
+      expect(existsSync(existsFile)).toBe(true)
+    })
+
+    it('does not register teardown when server is disabled', async () => {
+      const ctx = createTestContext({
+        rootDir: fixtureRootDir,
+        dev: true,
+        host: 'http://localhost:3000',
+      })
+
+      await loadFixture()
+
+      expect(ctx.teardown).toBeUndefined()
+    })
+  })
 })
