@@ -85,6 +85,22 @@ export default defineNuxtModule<NuxtVitestOptions>({
         }
       })
 
+      // keep app.vue head scoped to app.vue
+      nuxt.hook('app:templates', (app) => {
+        const template = app.templates.find(t => t.filename === 'unhead-client.mjs')
+        if (!template?.getContents) {
+          return
+        }
+        const original = template.getContents
+        template.getContents = async (data) => {
+          const contents = await original(data)
+          return contents.replace(
+            /^export \{ appComponentHead \} from ['"]#build\/unhead\.config\.mjs['"];?$/m,
+            'export const appComponentHead = [];',
+          )
+        }
+      })
+
       addVitePlugin(NuxtRootStubPlugin({
         entry: await resolvePath('#app/entry', { alias: nuxt.options.alias }),
         rootStubPath: await resolvePath(resolver.resolve('./runtime/nuxt-root')),
