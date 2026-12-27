@@ -323,12 +323,12 @@ export async function getVitestConfigFromNuxt(
   // Remove SSR config to prevent conflicts with Vitest's client-side test environment
   delete resolvedConfig.ssr
 
-  if (!Array.isArray(resolvedConfig.test.setupFiles)) {
-    resolvedConfig.test.setupFiles = [resolvedConfig.test.setupFiles].filter(Boolean) as string[]
-  }
+  resolvedConfig.test.setupFiles = normalizeSetupFiles(resolvedConfig.test.setupFiles)
 
-  const entryPath = resolver.resolve('./runtime/entry')
-  resolvedConfig.test.setupFiles.unshift(await findPath(entryPath) ?? entryPath)
+  if (!isNuxtBrowserMode(testConfig, resolvedConfig.test)) {
+    const entryPath = resolver.resolve('./runtime/entry')
+    resolvedConfig.test.setupFiles.unshift(await findPath(entryPath) ?? entryPath)
+  }
 
   return resolvedConfig
 }
@@ -434,6 +434,17 @@ function isCoverageEnabled(config: ViteUserConfig & { test?: VitestConfig } | Us
   return process.argv.some(arg => arg === '--coverage' || arg === '--coverage.enabled' || arg === '--coverage=true' || arg === '--coverage.enabled=true')
 }
 
+function normalizeSetupFiles(setupFiles: VitestConfig['setupFiles']): string[] {
+  if (!setupFiles) return []
+  return Array.isArray(setupFiles) ? setupFiles.filter(Boolean) : [setupFiles]
+}
+
+function isNuxtBrowserMode(testConfig: VitestConfig, fallbackConfig?: VitestConfig): boolean {
+  const browserEnabled = testConfig.browser?.enabled ?? fallbackConfig?.browser?.enabled ?? false
+  const environment = testConfig.environment ?? fallbackConfig?.environment
+  return browserEnabled && environment === 'nuxt'
+}
+
 async function resolveConfig<T extends ViteUserConfig & { test?: VitestConfig } | UserWorkspaceConfig>(config: T) {
   const overrides = config.test?.environmentOptions?.nuxt?.overrides || {}
   overrides.rootDir = config.test?.environmentOptions?.nuxt?.rootDir
@@ -448,8 +459,8 @@ async function resolveConfig<T extends ViteUserConfig & { test?: VitestConfig } 
     }
   }
 
-  if (config.test?.setupFiles && !Array.isArray(config.test.setupFiles)) {
-    config.test.setupFiles = [config.test.setupFiles].filter(Boolean) as string[]
+  if (config.test?.setupFiles) {
+    config.test.setupFiles = normalizeSetupFiles(config.test.setupFiles)
   }
 
   const resolvedConfig = defu(
@@ -463,15 +474,11 @@ async function resolveConfig<T extends ViteUserConfig & { test?: VitestConfig } 
 
   resolvedConfig.plugins!.push(NuxtVitestEnvironmentOptionsPlugin(resolvedConfig.test.environmentOptions))
 
-  if (resolvedConfig.test.browser?.enabled) {
-    if (resolvedConfig.test.environment === 'nuxt') {
-      resolvedConfig.test.setupFiles = Array.isArray(resolvedConfig.test.setupFiles)
-        ? resolvedConfig.test.setupFiles
-        : [resolvedConfig.test.setupFiles].filter(Boolean) as string[]
-      const resolver = createResolver(import.meta.url)
-      const browserEntry = await findPath(resolver.resolve('./runtime/browser-entry')) || resolver.resolve('./runtime/browser-entry')
-      resolvedConfig.test.setupFiles.unshift(browserEntry)
-    }
+  if (isNuxtBrowserMode(resolvedConfig.test)) {
+    resolvedConfig.test.setupFiles = normalizeSetupFiles(resolvedConfig.test.setupFiles)
+    const resolver = createResolver(import.meta.url)
+    const browserEntry = await findPath(resolver.resolve('./runtime/browser-entry')) || resolver.resolve('./runtime/browser-entry')
+    resolvedConfig.test.setupFiles.unshift(browserEntry)
   }
 
   return resolvedConfig
