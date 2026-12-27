@@ -5,6 +5,14 @@ test('test', async ({ page, goto }) => {
   await expect(page.getByRole('heading')).toHaveText('Welcome to Playwright!')
 })
 
+test('navigates with waitUntil route', async ({ page, goto, baseURL }) => {
+  const gotoOptions = { waitUntil: 'route' as const }
+  await goto(baseURL!, gotoOptions)
+  await goto('/?tab=1', gotoOptions)
+  await expect(page).toHaveURL('/?tab=1')
+  await expect(page.getByRole('heading')).toHaveText('Welcome to Playwright!')
+})
+
 const testHello = test.extend({
   nuxt: async ({ nuxt }, use) => {
     nuxt!.env = {
