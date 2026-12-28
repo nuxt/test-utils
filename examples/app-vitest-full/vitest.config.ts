@@ -13,6 +13,8 @@ export default defineVitestConfig({
         },
       },
     },
+    // `vmThreads` and `vmForks` run test files in a VM context created by the environment
+    pool: process.env.VITEST_POOL,
     setupFiles: './tests/setup/mocks.ts',
     globals: true,
     onConsoleLog(log) {

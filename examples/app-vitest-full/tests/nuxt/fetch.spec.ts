@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 
+import { FetchError } from 'ofetch'
 import { listen } from 'listhen'
 import { createApp, eventHandler, toNodeListener, readBody, getHeaders, getQuery, setCookie, readFormData, setResponseHeader } from 'h3'
 
@@ -52,7 +53,8 @@ describe('server mocks and data fetching', () => {
       return 'ok'
     }))
     const response = await fetch('/with-cookies')
-    expect(response.headers.getSetCookie()).toStrictEqual(['first=1; Path=/', 'second=2; Path=/'])
+    // `toStrictEqual` fails in VM pools because the array is created by Node.js outside of the VM context
+    expect(response.headers.getSetCookie()).toEqual(['first=1; Path=/', 'second=2; Path=/'])
     expect(await response.text()).toBe('ok')
   })
 
@@ -68,6 +70,39 @@ describe('server mocks and data fetching', () => {
 
     unsubFirst()
     await expect($fetch('/overrides')).rejects.toMatchInlineSnapshot(`[FetchError: [GET] "/overrides": 404 Cannot find any path matching /overrides.]`)
+  })
+
+  it('rejects with errors of the test context', async () => {
+    const error = await $fetch('/not-registered').catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toBeInstanceOf(FetchError)
+    expect(error).toMatchObject({ statusCode: 404 })
+  })
+
+  it('responds with an error when a mocked endpoint returns one', async () => {
+    const unregister = registerEndpoint('/returns-error', () => new Error('mocked error'))
+    await expect($fetch('/returns-error')).rejects.toMatchObject({ statusCode: 500 })
+    unregister()
+  })
+
+  it('can abort requests to an external server', async ({ onTestFinished }) => {
+    const app = createApp()
+      .use('/ok', eventHandler(() => ({ ok: true })))
+      .use('/pending', eventHandler(() => new Promise(() => {})))
+    const server = await listen(toNodeListener(app), { port: 0 })
+    onTestFinished(() => server.close())
+    const { url } = (await server.getURLs())[0]!
+
+    const { signal } = new AbortController()
+    expect(await $fetch('/ok', { baseURL: url, signal })).toStrictEqual({ ok: true })
+    expect((await fetch(new URL('/ok', url), { signal })).status).toBe(200)
+
+    const controller = new AbortController()
+    const response = fetch(new URL('/pending', url), { signal: controller.signal })
+    controller.abort()
+    await expect(response).rejects.toMatchObject({ name: 'AbortError' })
+
+    await expect(fetch(new URL('/ok', url), { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('can mock fetch requests with explicit methods', async () => {
