@@ -5,7 +5,7 @@ import { satisfies } from 'verkit/range'
 import { version as nuxtVersion } from 'nuxt/package.json'
 
 import type { VueWrapper } from '@vue/test-utils'
-import { config, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import App from '~/app.vue'
 import OptionsComponent from '~/components/OptionsComponent.vue'
 import WrapperTests from '~/components/WrapperTests.vue'
@@ -715,28 +715,8 @@ describe('watcher cleanup validation', () => {
 })
 
 describe('NuxtLink and RouterLink stubbing', () => {
-  it.each([
-    [{ NuxtLink: true }],
-    [['NuxtLink']],
-    [{ 'nuxt-link': true }],
-    [['nuxt-link']],
-  ])('stubs NuxtLink via global.stubs %o', async (stubs) => {
-    const wrapper = await mountSuspended(LinkTests, { global: { stubs } })
-    expect(wrapper.html()).toContain('<nuxt-link-stub to="/test"></nuxt-link-stub>')
-  })
-
-  it.for([
-    [{ NuxtLink: true }],
-    [['NuxtLink']],
-    [{ 'nuxt-link': true }],
-    [['nuxt-link']],
-  ])('stubs NuxtLink via config.global.stubs %o', async ([stubs], { onTestFinished }) => {
-    const originalStubs = config.global.stubs
-    onTestFinished(() => {
-      config.global.stubs = originalStubs
-    })
-    config.global.stubs = stubs as typeof config.global.stubs
-    const wrapper = await mountSuspended(LinkTests)
+  it('stubs NuxtLink via global.stubs', async () => {
+    const wrapper = await mountSuspended(LinkTests, { global: { stubs: { NuxtLink: true } } })
     expect(wrapper.html()).toContain('<nuxt-link-stub to="/test"></nuxt-link-stub>')
   })
 

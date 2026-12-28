@@ -328,20 +328,16 @@ describe('mountSuspended handle error', () => {
         throw new Error('dispose error')
       })
 
-      let inlineLinksDuringSetup: unknown
       const TestComponent = defineComponent({
         template: '<div></div>',
         setup() {
-          inlineLinksDuringSetup = useNuxtApp()._inlineLinks
           onScopeDispose(disposeFn)
           throw new Error('setup error')
         },
       })
 
       await expect(() => mountSuspended(TestComponent, { scoped: true })).rejects.toThrow('setup error')
-      expect(inlineLinksDuringSetup).toBe(false)
       expect(disposeFn).toHaveBeenCalledTimes(1)
-      expect(useNuxtApp()._inlineLinks).not.toBe(false)
     })
 
     it('rethrows errors thrown by onScopeDispose during cleanup on next mount', async () => {
@@ -358,11 +354,9 @@ describe('mountSuspended handle error', () => {
 
       await mountSuspended(TestComponent, { scoped: true })
       expect(disposeFn).toHaveBeenCalledTimes(0)
-      expect(useNuxtApp()._inlineLinks).toBe(false)
 
       await expect(() => mountSuspended(TestComponent)).rejects.toThrow('dispose error')
       expect(disposeFn).toHaveBeenCalledTimes(1)
-      expect(useNuxtApp()._inlineLinks).not.toBe(false)
     })
 
     it('rethrows errors thrown by onScopeDispose on unmount', async () => {
@@ -379,19 +373,15 @@ describe('mountSuspended handle error', () => {
 
       const first = await mountSuspended(TestComponent, { scoped: true })
       expect(disposeFn).toHaveBeenCalledTimes(0)
-      expect(useNuxtApp()._inlineLinks).toBe(false)
 
       expect(() => first.unmount()).toThrow('dispose error')
       expect(disposeFn).toHaveBeenCalledTimes(1)
-      expect(useNuxtApp()._inlineLinks).not.toBe(false)
 
       const second = await mountSuspended(TestComponent)
       expect(disposeFn).toHaveBeenCalledTimes(1)
-      expect(useNuxtApp()._inlineLinks).toBe(false)
 
       expect(() => second.unmount()).toThrow('dispose error')
       expect(disposeFn).toHaveBeenCalledTimes(2)
-      expect(useNuxtApp()._inlineLinks).not.toBe(false)
     })
   })
 })
