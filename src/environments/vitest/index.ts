@@ -46,7 +46,7 @@ export default <Environment>{
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const teardownWindow = await setupWindow(win, environmentOptions as any)
+    await setupWindow(win, environmentOptions as any)
     const { keys, originals } = populateGlobal(global, win, {
       bindFunctions: true,
       additionalKeys: ['fetch', 'Request', 'Headers'],
@@ -59,7 +59,6 @@ export default <Environment>{
       teardown() {
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
         keys.forEach(key => delete global[key])
-        teardownWindow()
         // vitest 5 `populateGlobal` returns property descriptors in `originals`
         if (vitestMajor >= 5) {
           originals.forEach((descriptor, k) => Object.defineProperty(global, k, descriptor))
