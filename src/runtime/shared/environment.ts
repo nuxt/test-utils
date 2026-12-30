@@ -20,14 +20,6 @@ export async function setupWindow(win: NuxtWindow, environmentOptions: NuxtEnvir
     state: {},
   }
 
-  const consoleInfo = console.info
-  console.info = (...args) => {
-    if (args[0] === '<Suspense> is an experimental feature and its API will likely change.') {
-      return
-    }
-    return consoleInfo(...args)
-  }
-
   const appConfig = environmentOptions.nuxtAppConfig
 
   createElementAndAppend(win, appConfig?.rootTag || 'div', {
@@ -83,10 +75,6 @@ export async function setupWindow(win: NuxtWindow, environmentOptions: NuxtEnvir
 
   res.registry.add(`${manifestOutputPath}/latest.json`)
   res.registry.add(`${manifestOutputPath}/meta/${buildId}.json`)
-
-  return () => {
-    console.info = consoleInfo
-  }
 }
 
 function createElementAndAppend(
