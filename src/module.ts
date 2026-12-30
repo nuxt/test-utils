@@ -61,13 +61,15 @@ export default defineNuxtModule<NuxtVitestOptions>({
     await runInstallWizard(nuxt)
   },
   async setup(options, nuxt) {
-    const { addTypeTemplate, addVitePlugin } = await loadKit(nuxt.options.rootDir)
+    const { addPlugin, addTypeTemplate, addVitePlugin } = await loadKit(nuxt.options.rootDir)
 
     const resolver = createResolver(import.meta.url)
 
     // Setup for Vitest
     if (options._fromVitestConfig) {
       await setupImportMocking(nuxt)
+
+      addPlugin(resolver.resolve('./runtime/startup-error'))
 
       // inline runtime config the way dev builds do
       nuxt.hook('app:templates', (app) => {
