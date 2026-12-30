@@ -7,10 +7,6 @@ export async function setupNuxt() {
   // We must manually call `page:finish` to sync route after navigation
   // as there is no `<NuxtPage>` instantiated by default.
   const nuxtApp = useNuxtApp()
-  // Nuxt catches errors thrown while starting, and only logs their cause in dev mode
-  if (!import.meta.dev && nuxtApp.payload.error) {
-    console.error('[@nuxt/test-utils] Nuxt failed to start:', nuxtApp.payload.error)
-  }
   function sync() {
     return nuxtApp._route.sync
       ? nuxtApp._route.sync()
