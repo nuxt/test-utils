@@ -1,5 +1,5 @@
 import process from 'node:process'
-import type { Nuxt, NuxtConfig, ViteConfig as NuxtViteConfig } from '@nuxt/schema'
+import type { Nuxt, NuxtConfig, NuxtOptions, ViteConfig as NuxtViteConfig } from '@nuxt/schema'
 import { version as vitestVersion } from 'vitest/node'
 import type { UserWorkspaceConfig, InlineConfig as VitestConfig } from 'vitest/node'
 import type { TestProjectInlineConfiguration } from 'vitest/config'
@@ -526,7 +526,7 @@ export interface NuxtEnvironmentOptions {
  */
 export interface NuxtEnvironmentResolvedOptions {
   nuxt: NuxtEnvironmentOptions
-  nuxtRuntimeConfig?: NuxtConfig['runtimeConfig']
+  nuxtRuntimeConfig?: Partial<NuxtOptions['runtimeConfig']>
   nuxtRouteRules?: NuxtConfig['routeRules']
   nuxtAppConfig?: Pick<
     NonNullable<NuxtConfig['app']>,
