@@ -53,9 +53,6 @@ describe('mock with original composables', () => {
         buildAssetsDir: '/_nuxt/',
         buildId: 'test',
       },
-      nitro: {
-        envPrefix: 'NUXT_',
-      },
       public: {
         API_ENTRYPOINT: 'http://api.example.com',
         hello: 'world',

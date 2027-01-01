@@ -5,7 +5,8 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   app: {
     rootAttrs: {
-      id: undefined,
+      // TODO: remove as never once @nuxt/schema is updated
+      id: false as never,
     },
   },
   compatibilityDate: '2024-04-03',
